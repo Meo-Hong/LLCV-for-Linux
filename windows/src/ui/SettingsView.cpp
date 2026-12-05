@@ -148,14 +148,12 @@ void BeginShortcutEdit(SettingsControls* state,size_t index) {
     state->editingShortcut=static_cast<int>(index);
     SetFocus(state->guideKeys[index]);
     SetSettingsText(state->guideKeys[index],state->english ? L"Press key" : L"키 입력");
-#ifdef LLCV_RIFE_OPTIONAL
-    if (index==static_cast<size_t>(shortcuts::Action::HudCorrection)) {
+    if (shortcuts::MayUnassign(static_cast<shortcuts::Action>(index))) {
         SetSettingsText(state->guideVideoHint,state->english
             ? L"Press a key to assign. Backspace clears it.\nClick the key button again to cancel."
             : L"새 키를 입력합니다. Backspace로 배정을 해제합니다.\n키 버튼을 다시 누르면 취소합니다.");
         return;
     }
-#endif
     SetSettingsText(state->guideVideoHint,state->english
         ? L"Press a key with Ctrl / Alt / Shift.\nClick the key button again to cancel."
         : L"키 입력 (Ctrl / Alt / Shift 조합 가능)\n취소하려면 키 버튼을 다시 누르세요.");
@@ -178,14 +176,12 @@ bool ProcessShortcutEdit(SettingsControls* state,const MSG& message,unsigned mod
     const UINT key=static_cast<UINT>(message.wParam);
     if (message.lParam & (LPARAM{1}<<30)) return true;
     if (shortcuts::Modifier(key)) return true;
-#ifdef LLCV_RIFE_OPTIONAL
-    if (index==static_cast<size_t>(shortcuts::Action::HudCorrection) && key==VK_BACK && !modifiers) {
+    if (shortcuts::MayUnassign(static_cast<shortcuts::Action>(index)) && key==VK_BACK && !modifiers) {
         state->shortcutBindings[index]=0;
         state->shortcutKeyToRelease=key;
         CancelShortcutEdit(state);
         return true;
     }
-#endif
     const unsigned binding=key|modifiers;
     if (!shortcuts::Valid(binding)) {
         SetSettingsText(state->guideVideoHint,state->english
@@ -735,8 +731,9 @@ void LayoutSettingsControls(SettingsControls* state, UINT dpi) {
     place(state->guideShortcutsTitle, 204, 120, 216, 20);
     place(state->shortcutResetButton, 432, 118, 108, 24);
     const auto shortcutLayout=MeasureShortcutLayout(state,dpi);
-    const int shortcutStep=state->guideKeys.size()>10 ? 32 : state->guideKeys.size()>9 ? 35 : 36;
-    constexpr int shortcutKeyHeight=29;
+    const bool extraShortcutRow=state->guideKeys.size()>10;
+    const int shortcutStep=extraShortcutRow ? 29 : state->guideKeys.size()>9 ? 35 : 36;
+    const int shortcutKeyHeight=extraShortcutRow ? 25 : 29;
     constexpr int shortcutTop=156;
     int shortcutY=shortcutTop;
     for (const auto i : viewer_help::kDisplayOrder) {
@@ -875,11 +872,18 @@ void UpdateInterpolationAvailability(SettingsControls* state) {
     SendMessageW(state->rifeAutoUiCombo,CB_SETCURSEL,state->rifeHudMode,0);
     for(HWND child:{state->rifeHalfCheck,state->interpolationProviderLabel,state->interpolationProviderCombo})
         SetSettingsControlVisible(child,page);
-    for(HWND child:{state->rifeScaleLabel,state->rifeScaleCombo,state->rifeQualityCheck,state->interpolationQualityHelp})
+    for(HWND child:{state->rifeScaleLabel,state->rifeScaleCombo,state->interpolationQualityHelp})
         SetSettingsControlVisible(child,page&&showVfg);
+    const auto fpsRow=SendMessageW(state->frameRateCombo,CB_GETCURSEL,0,0);
+    const bool autoRate=state->frameRateCombo && fpsRow>=0 &&
+        SendMessageW(state->frameRateCombo,CB_GETITEMDATA,fpsRow,0)==kDetectGameFpsChoice &&
+        SendMessageW(state->capture40Check,BM_GETCHECK,0,0)!=BST_CHECKED;
+    SetSettingsControlVisible(state->rifeQualityCheck,page&&showVfg,!autoRate);
     for(HWND child:{state->rifeAutoUiLabel,state->rifeAutoUiCombo})SetSettingsControlVisible(child,page&&showRife);
     SetSettingsText(state->rifeScaleLabel,tr(L"품질",L"Quality"));
-    SetSettingsText(state->rifeQualityCheck,tr(L"생성 프레임 완료 대기 (지연 증가)",L"Wait for generated frames (increases latency)"));
+    SetSettingsText(state->rifeQualityCheck,autoRate
+        ? tr(L"완료 대기 (FPS 자동 인식에서는 꺼짐)",L"Wait for frames (off in Auto-detect FPS)")
+        : tr(L"생성 프레임 완료 대기 (지연 증가)",L"Wait for generated frames (increases latency)"));
     if(SendMessageW(state->rifeScaleCombo,CB_GETCOUNT,0,0)!=2){
         SendMessageW(state->rifeScaleCombo,CB_RESETCONTENT,0,0);
         for(auto scale:{rife_test::Scale::VfgLow,rife_test::Scale::VfgMedium}){
@@ -889,7 +893,7 @@ void UpdateInterpolationAvailability(SettingsControls* state) {
         }
     }
     SendMessageW(state->rifeScaleCombo,CB_SETCURSEL,state->interpolationVfgLow?0:1,0);
-    SendMessageW(state->rifeQualityCheck,BM_SETCHECK,state->interpolationVfgWait?BST_CHECKED:BST_UNCHECKED,0);
+    SendMessageW(state->rifeQualityCheck,BM_SETCHECK,!autoRate&&state->interpolationVfgWait?BST_CHECKED:BST_UNCHECKED,0);
     const wchar_t* hint=showRife
         ? tr(L"RIFE Vulkan은 저지연 출력에서 FHD SDR로 보간합니다. 픽셀 포맷은 유지하고, P010 HDR은 보간하지 않습니다.\r\n"
              L"다른 방식으로 바꾸거나 보간 사용을 끄면 다음 시작 때 저장한 입력으로 돌아갑니다.",

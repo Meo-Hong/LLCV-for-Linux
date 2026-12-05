@@ -1,6 +1,9 @@
 #include "video/RifeHalfTest.h"
 #include "video/VfgPreferences.h"
+#include "video/VfgInputCache.h"
+#include "video/VfgRgbCopy.h"
 #include "video/InterpolationMethodPolicy.h"
+#include "video/RifeHistoryPolicy.h"
 #include "video/PlaybackGpu.h"
 #include "ui/SettingsView.h"
 #include "ui/SettingsDialogControls.h"
@@ -14,6 +17,60 @@
 #endif
 
 using namespace llcv::rife_test;
+static_assert(!CanGeneratePair(false, 100, 120) &&
+              !CanGeneratePair(true, 120, 120) &&
+              !CanGeneratePair(true, 121, 120) && CanGeneratePair(true, 119, 120));
+static_assert(CaptureBoundedOriginalSlot(100000,104000,60)==112333);
+static_assert(CaptureBoundedOriginalSlot(100000,109000,60)==115625);
+static_assert(CaptureBoundedOriginalSlot(100000,117000,60)==117000);
+static_assert(CaptureBoundedOriginalSlot(100000,108000,30)==124666);
+static_assert(SharedFenceProgress(0,2)==SharedFenceState::Waiting);
+static_assert(SharedFenceProgress(2,2)==SharedFenceState::Ready);
+static_assert(SharedFenceProgress(UINT64_MAX,2)==SharedFenceState::DeviceRemoved);
+static_assert(!VulkanStartupExpired(1,kVulkanStartupLimitUs));
+static_assert(VulkanStartupExpired(1,kVulkanStartupLimitUs+1));
+constexpr bool CheckVfgInputReuse() {
+    VfgInputCache cache;
+    if(!cache.NeedsCopy(0,1)||!cache.NeedsCopy(1,2))return false;
+    cache.MarkCopied(0,1);
+    cache.MarkCopied(1,2);
+    if(cache.NeedsCopy(1,2)||!cache.NeedsCopy(0,3))return false;
+    cache.MarkCopied(0,3);
+    // Slot 1 was overwritten by a seed frame but was not submitted to CUDA.
+    if(!cache.NeedsCopy(1,4)||!cache.NeedsCopy(0,5))return false;
+    return VfgInputCache{}.NeedsCopy(0,3)&&cache.NeedsCopy(0,0);
+}
+static_assert(CheckVfgInputReuse());
+static_assert(VfgInputReuseEnabled(false)&&!VfgInputReuseEnabled(true));
+constexpr bool CheckInterpolationNotices(Scale scale) {
+    NotificationTracker tracker;
+    auto frame=[&](Status state){return tracker.Observe(true,scale,state,1);};
+    if(frame(Status::Pending)!=Status::Pending||frame(Status::Pending)||
+       frame(Status::Active)!=Status::Active||frame(Status::Active))return false;
+    // A rebuild can go through Pending again without a new interpolation request.
+    if(frame(Status::Pending)||frame(Status::Active))return false;
+    for(int streak=0;streak<2;++streak){
+        for(int i=0;i<60;++i)if(frame(Status::Late))return false;
+        for(int i=0;i<60;++i)if(frame(Status::Busy)||frame(Status::Pending)||frame(Status::Late))return false;
+        for(int i=0;i<4;++i)if(frame(Status::Active))return false;
+    }
+    if(tracker.Observe(false,scale,Status::Off,2)!=Status::Off||
+       tracker.Observe(false,scale,Status::Off,2))return false;
+    if(tracker.Observe(true,scale,Status::Active,3)!=Status::Active)return false;
+    // F7 can go off and on again before the next captured frame.
+    return tracker.Observe(true,scale,Status::Active,5)==Status::Active&&
+           !tracker.Observe(true,scale,Status::Active,5);
+}
+constexpr bool CheckInterpolationStartupRecovery(Scale scale,Status problem) {
+    NotificationTracker tracker;
+    auto frame=[&](Status state){return tracker.Observe(true,scale,state,1);};
+    if(frame(Status::Pending)!=Status::Pending||frame(problem)!=problem||frame(problem))return false;
+    for(int i=0;i<4;++i)if(frame(Status::Active))return false;
+    return frame(problem)==problem;
+}
+static_assert(CheckInterpolationNotices(Scale::Fast)&&CheckInterpolationNotices(Scale::VfgMedium));
+static_assert(CheckInterpolationStartupRecovery(Scale::Fast,Status::Failed)&&
+              CheckInterpolationStartupRecovery(Scale::VfgMedium,Status::Unsupported));
 using Method = llcv::settings::InterpolationMethod;
 using Provider = llcv::interpolation::Provider;
 static_assert(llcv::interpolation::ChooseProvider(Method::NvidiaVfg,true,true)==Provider::NvidiaVfg);
@@ -57,6 +114,8 @@ static_assert(!ConfiguredVfgArchitecture(8,0) && !ConfiguredVfgArchitecture(7,5)
 static_assert(llcv::vfg::SupportForArchitecture(7,5)==llcv::vfg::GpuSupport::Unavailable);
 static_assert(llcv::vfg::SupportForArchitecture(8,9)==llcv::vfg::GpuSupport::Official);
 static_assert(std::wstring_view(StateLabel(true,Status::Late,false))==L"기한 초과 · 원본");
+static_assert(std::wstring_view(StateLabel(true,Status::Busy,false))==L"이전 작업 처리 중 · 원본");
+static_assert(std::wstring_view(StateLabel(true,Status::Busy))!=StateLabel(true,Status::Late));
 static_assert(std::wstring_view(FallbackLabel(L"runtime error",false))==L"구성품 실행 오류");
 static_assert(SupportsInput(Scale::VfgMedium,3840,2160) &&
               SupportsInput(Scale::VfgMedium,2560,1440) &&
@@ -214,6 +273,10 @@ int main(int argc, char** argv){
     if (!SelectScale(Scale::VfgMedium) || requested.load()) return 3;
     EnableComponents(true);
     if (!requested.load() || selectedScale.load()!=Scale::VfgMedium) return 4;
+    const auto onIntent=intentChanges.load();
+    Request(false);
+    Request(true);
+    if (!requested.load() || intentChanges.load()!=onIntent+2) return 15;
     EnableComponents(false);
     if (requested.load()) return 5;
     llcv::settings_ui::SettingsControls controls;
@@ -238,3 +301,18 @@ int main(int argc, char** argv){
 #endif
     std::puts("VFG-only UI policy, GPU support, shortcuts and interpolation opt-in passed.");
 }
+constexpr bool CheckVfgRgbCopy() {
+    D3D11_TEXTURE2D_DESC d{};
+    d.Width=2560; d.Height=1440; d.Format=DXGI_FORMAT_R8G8B8A8_UNORM;
+    d.MipLevels=d.ArraySize=d.SampleDesc.Count=1;
+    constexpr auto full=DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709;
+    using llcv::video::CanCopyVfgRgbInput;
+    if(!CanCopyVfgRgbInput(d,full,2560,1440) ||
+       CanCopyVfgRgbInput(d,DXGI_COLOR_SPACE_RGB_STUDIO_G22_NONE_P709,2560,1440) ||
+       CanCopyVfgRgbInput(d,full,1920,1080)) return false;
+    d.SampleDesc.Count=2;
+    if(CanCopyVfgRgbInput(d,full,2560,1440)) return false;
+    d.SampleDesc.Count=1; d.Format=DXGI_FORMAT_NV12;
+    return !CanCopyVfgRgbInput(d,full,2560,1440);
+}
+static_assert(CheckVfgRgbCopy());

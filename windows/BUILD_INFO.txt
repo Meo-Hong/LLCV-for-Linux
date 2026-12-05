@@ -1,4 +1,37 @@
-LLCV v2.4.0 x64 (continued from the v0.14.2 rework)
+LLCV v2.5.1 x64 (continued from the v0.14.2 rework)
+
+v2.5.1 automatic FPS capture
+- NVIDIA VFG auto-detects FPS with FHD, QHD and 4K SDR at 60/120 Hz.
+- Retries compatible 60 fps capture when the 120 fps video mode is rejected.
+- Skips expired VSync originals and preserves the base capture rate in temporary playback modes.
+- See tests/RELEASE_V2_5_1_AUDIT.md for verification.
+
+v2.5.0 adaptive VFG and recording timing
+- Optional 120 Hz FHD game cadence detection and Tab picture-change diagnostics.
+- Background VFG model loading and confirmed PCM dropout recovery.
+
+v2.4.3 FPS preference and RGB24 VFG input
+-----------------------------------------
+- Remembers the FPS-only display preference across playback sessions.
+- Keeps transient late and busy counts in diagnostics without playback notices.
+- Copies matching full-range RGBA8 inputs from the RGB24 capture path for VFG;
+  inputs requiring scaling or color conversion continue through the video processor.
+- See tests/RIFE_VULKAN_RELEASE_GATE.md for verification.
+
+v2.4.2 playback HUD and VFG Low input reuse
+-------------------------------------------
+- F shows playback FPS only; Tab still opens full diagnostics.
+- Automatic interpolation recovery no longer repeats the On notice.
+- VFG Low reuses the previous GPU input; VFG Medium and display pacing stay unchanged.
+- See tests/RIFE_VULKAN_RELEASE_GATE.md for verification.
+
+v2.4.1 frame interpolation stability
+------------------------------------
+- Keeps original playback running while RIFE initializes in the background.
+- Uses a fresh Vulkan device after a failed startup; distinguishes GPU removal from VFG completion.
+- Keeps RIFE history without generating a midpoint if the input is already late after its D3D11 wait.
+- Corrects HUD synchronization and separates ready and presented frames in diagnostics.
+- See tests/RIFE_VULKAN_RELEASE_GATE.md for verification.
 
 v2.4.0 Vulkan frame interpolation
 ---------------------------------

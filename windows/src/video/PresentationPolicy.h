@@ -12,12 +12,16 @@ constexpr bool IsExclusive(Mode mode) { return mode == Mode::ExclusiveFullscreen
 constexpr bool UsesVSync(Mode mode) { return mode == Mode::VSync || mode == Mode::Compatibility; }
 constexpr bool IsCompatibility(Mode mode) { return mode == Mode::Compatibility; }
 constexpr bool UsesPresentationReadiness(Mode mode) { return mode == Mode::VSync; }
-enum class VfgBlock { None, Compatibility, RefreshRate, SyncUnavailable, SyncRecovering };
+enum class VfgBlock { None, Compatibility, RefreshRate, SyncUnavailable, SyncRecovering, AwaitingCadence, Native120, UnstableInput, AutoDisplay };
 
 constexpr VfgBlock VfgPresentationBlock(Mode mode, int captureFps,
-                                        unsigned refreshHz, bool hasReadiness) {
+                                        unsigned refreshHz, bool hasReadiness, bool autoRate=false) {
     if (IsCompatibility(mode)) return VfgBlock::Compatibility;
     if (mode != Mode::VSync) return VfgBlock::None;
+    if (autoRate && (captureFps==119 || captureFps==120)) {
+        if (refreshHz!=119 && refreshHz!=120) return VfgBlock::AutoDisplay;
+        return hasReadiness ? VfgBlock::None : VfgBlock::SyncUnavailable;
+    }
     if (!hasReadiness) return VfgBlock::SyncUnavailable;
     // Windows reports an integer (e.g. 59/119 for 59.94/119.88).
     return captureFps > 0 && refreshHz > 1 && refreshHz + 1 >= 2u * unsigned(captureFps)
@@ -34,6 +38,16 @@ constexpr DWORD VfgOriginalWaitMs(unsigned refreshHz) {
     if (refreshHz < 48) return 50;
     return (2000 + refreshHz - 1) / refreshHz + 4;
 }
+
+struct VfgOriginalDeadline {
+    std::int64_t endUs = 0;
+    constexpr bool Expired(std::int64_t nowUs) const {
+        return endUs > 0 && nowUs >= endUs;
+    }
+    constexpr DWORD WaitMs(std::int64_t nowUs) const {
+        return endUs > nowUs ? static_cast<DWORD>((endUs - nowUs) / 1'000) : 0;
+    }
+};
 
 // A missed second slot is not evidence that the waitable object is broken.
 // Retry after a run of successfully presented originals, not merely elapsed
@@ -67,6 +81,14 @@ constexpr const wchar_t* VfgBlockText(VfgBlock reason, bool en) {
         return en ? L"VSync timing signal unavailable" : L"VSync 표시 준비 신호 없음";
     case VfgBlock::SyncRecovering:
         return en ? L"Retrying VSync after a missed display slot" : L"VSync 표시 기한 초과 · 재시도 대기 중";
+    case VfgBlock::AwaitingCadence:
+        return en ? L"No stable frame cadence: passthrough" : L"일정한 프레임 패턴 없음 · 원본 재생";
+    case VfgBlock::Native120:
+        return en ? L"120 fps content: passthrough" : L"실제 120fps · 원본 재생";
+    case VfgBlock::UnstableInput:
+        return en ? L"Unstable capture input: passthrough" : L"캡처 입력 불안정 · 원본 재생";
+    case VfgBlock::AutoDisplay:
+        return en ? L"Auto FPS with VSync needs a 120 Hz display" : L"VSync에서 자동 FPS 보간은 120Hz 표시가 필요합니다";
     default: return L"";
     }
 }

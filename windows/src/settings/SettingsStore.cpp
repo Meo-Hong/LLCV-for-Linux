@@ -184,6 +184,8 @@ LoadResult LoadFromIni(const std::wstring& path) {
         if(used(settings.shortcuts[i]))for(unsigned k=VK_F13;k<=VK_F24;++k)if(!used(shortcuts::Ctrl|k)){settings.shortcuts[i]=shortcuts::Ctrl|k;break;}
     }
 #endif
+    if (ReadString(path,L"Shortcuts",L"FpsOverlay",L"missing")==L"missing")
+        shortcuts::AddFpsOverlayDefault(settings.shortcuts);
     if (!shortcuts::Valid(settings.shortcuts)) settings.shortcuts=shortcuts::Defaults;
     settings.settingsLightTheme = _wcsicmp(
         ReadString(path, L"General", L"SettingsTheme", L"Dark").c_str(), L"Light") == 0;
@@ -381,6 +383,8 @@ LoadResult LoadFromIni(const std::wstring& path) {
     }
     settings.videoFrameRate =
         std::max(0, ReadInt(path, L"Video", L"FrameRate"));
+    settings.detectGameFrameRate = (settings.videoFrameRate == 120 || settings.videoFrameRate == 60) &&
+        ReadBool(path, L"Video", L"DetectGameFrameRate");
     const int rifeCaptureFrameRate = ReadInt(path, L"Video", L"RifeCaptureFrameRate", -1);
     if (rifeCaptureFrameRate == 0 || interpolation::RifeCaptureRateSupported(rifeCaptureFrameRate))
         settings.rifeCaptureFrameRate = rifeCaptureFrameRate;
@@ -473,6 +477,7 @@ LoadResult LoadFromIni(const std::wstring& path) {
         : ReadBool(path, L"Video", L"DisplayMatchesCapture");
     settings.showDiagnosticConsole =
         ReadBool(path, L"Diagnostics", L"ShowConsole");
+    settings.showFpsBadge = ReadBool(path, L"Diagnostics", L"ShowFpsBadge");
     return result;
 }
 
@@ -592,6 +597,8 @@ static DWORD WriteSettings(const std::wstring& file, const AppSettings& settings
     WriteString(path, L"Video", L"PixelFormat",
                 PixelFormatSettingName(settings.pixelFormat));
     WriteInt(path, L"Video", L"FrameRate", settings.videoFrameRate);
+    WriteInt(path, L"Video", L"DetectGameFrameRate",
+        (settings.videoFrameRate == 120 || settings.videoFrameRate == 60) && settings.detectGameFrameRate ? 1 : 0);
     WriteInt(path, L"Video", L"RifeCaptureFrameRate",
         interpolation::RifeCaptureRateSupported(settings.rifeCaptureFrameRate)
             ? settings.rifeCaptureFrameRate : settings.rifeCaptureFrameRate == 0 ? 0 : -1);
@@ -643,6 +650,7 @@ static DWORD WriteSettings(const std::wstring& file, const AppSettings& settings
     WriteInt(path, L"Video", L"RifeHudMode", std::clamp(settings.rifeHudMode, 0, 2));
     WriteInt(path, L"Diagnostics", L"ShowConsole",
              settings.showDiagnosticConsole ? 1 : 0);
+    WriteInt(path, L"Diagnostics", L"ShowFpsBadge", settings.showFpsBadge ? 1 : 0);
     return path.error;
 }
 
@@ -740,6 +748,14 @@ bool SaveVfgPlayback(const std::wstring& path, bool enabled, unsigned long* erro
     return UpdateIniAtomically(path, [&](const auto& temporary) {
         IniWriter writer{temporary};
         WriteInt(writer, L"Video", L"VfgPlaybackEnabled", enabled ? 1 : 0);
+        return writer.error;
+    }, error);
+}
+
+bool SaveFpsBadge(const std::wstring& path, bool visible, unsigned long* error) {
+    return UpdateIniAtomically(path, [&](const auto& temporary) {
+        IniWriter writer{temporary};
+        WriteInt(writer, L"Diagnostics", L"ShowFpsBadge", visible ? 1 : 0);
         return writer.error;
     }, error);
 }

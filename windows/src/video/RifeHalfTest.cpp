@@ -1,4 +1,6 @@
 #include "video/RifeHalfTest.h"
+#include "video/VfgInputCache.h"
+#include "video/VfgRgbCopy.h"
 #ifdef LLCV_INTERPOLATION_RELEASE
 #include "video/VfgRuntimeInstall.h"
 #endif
@@ -25,8 +27,10 @@
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 namespace llcv::rife_test {
 namespace {
@@ -126,6 +130,14 @@ void CaptureSequence(const uint8_t* nv12,int width,int height,unsigned stride,in
 struct Half::Impl {
 #ifdef LLCV_RIFE_OPTIONAL
     std::unique_ptr<VfgLive> vfg;
+    std::future<void> vfgLoading;
+    uint64_t vfgLoadIntent=0;
+    bool vfgLoadUnverified=false;
+    uint64_t vfgCaptureGeneration=0;
+    std::array<uint64_t,2> vfgInputGenerations{};
+    uint64_t vfgSecondTicket=0, vfgThirdsIntent=0;
+    int64_t vfgSecondDeadline=0;
+    Ptr<ID3D11VideoProcessorInputView> vfgSecondView;
 #endif
 #ifdef LLCV_RIFE_TRAJECTORY
     DeadlineTrace trace;
@@ -138,8 +150,9 @@ struct Half::Impl {
     std::array<Ptr<ID3D11VideoProcessorInputView>,3> cachedInputs;
     struct Image {
         Ptr<ID3D11Texture2D> texture;Ptr<ID3D11VideoProcessorOutputView> output;
-        cudaExternalMemory_t memory=nullptr;cudaMipmappedArray_t mip=nullptr;cudaSurfaceObject_t surface=0;
-    } images[3];
+        cudaExternalMemory_t memory=nullptr;cudaMipmappedArray_t mip=nullptr;
+        cudaArray_t array=nullptr;cudaSurfaceObject_t surface=0;
+    } images[4];
     Ptr<ID3D11Fence> fence;HANDLE complete=nullptr,timer=nullptr;cudaExternalSemaphore_t semaphore=nullptr;cudaStream_t stream=nullptr;CUcontext cudaContext=nullptr;
     UINT64 serial=0,ticket=0;UINT parity=0;bool history=false;int64_t previousArrival=0,originalAt=0;
     cudaEvent_t gpuBegin=nullptr,gpuEnd=nullptr;bool timingPending=false;
@@ -189,8 +202,16 @@ struct Half::Impl {
             fwprintf(stderr,L"[rife-pair] saved actual inference input and output: %s\n",folder.c_str());
         }catch(const std::exception& e){++pairSaveFailures;fprintf(stderr,"[rife-pair] save failed: %s\n",e.what());}
     }
+    bool FenceReady(UINT64 target=0) const {
+        const auto progress=SharedFenceProgress(fence->GetCompletedValue(),target?target:ticket);
+        if(progress==SharedFenceState::DeviceRemoved){
+            const auto reason=device->GetDeviceRemovedReason();
+            Hr(FAILED(reason)?reason:DXGI_ERROR_DEVICE_REMOVED,"RIFE shared D3D11 fence");
+        }
+        return progress==SharedFenceState::Ready;
+    }
     void HarvestTiming(){
-        if(!timingPending||fence->GetCompletedValue()<ticket)return;
+        if(!timingPending||!FenceReady())return;
 #ifdef LLCV_RIFE_TRAJECTORY
         trace.harvest(gpuBegin,gpuEnd);
 #endif
@@ -221,7 +242,7 @@ struct Half::Impl {
     struct Logger:nvinfer1::ILogger{void log(Severity s,const char* text)noexcept override{if(s<=Severity::kWARNING)fprintf(stderr,"[rife-trt] %s\n",text);}}logger;
     std::unique_ptr<nvinfer1::IRuntime> runtime;std::unique_ptr<nvinfer1::ICudaEngine> engine;std::unique_ptr<nvinfer1::IExecutionContext> inference;
     float *input=nullptr,*output=nullptr;cudaGraphExec_t graph=nullptr;
-    bool Idle()const{return !ticket||fence->GetCompletedValue()>=ticket;}
+    bool Idle()const{return !ticket||FenceReady();}
     void ResetModel(){
         if(graph){cudaGraphExecDestroy(graph);graph=nullptr;}
         inference.reset();engine.reset();
@@ -271,8 +292,9 @@ struct Half::Impl {
         cudaExternalMemoryHandleDesc external{};external.type=cudaExternalMemoryHandleTypeD3D11Resource;external.handle.win32.handle=handle;external.size=UINT64(W)*H*4;external.flags=cudaExternalMemoryDedicated;
         const auto imported=cudaImportExternalMemory(&image.memory,&external);CloseHandle(handle);Cu(imported,"RIFE image import");
         cudaExternalMemoryMipmappedArrayDesc mapped{};mapped.formatDesc=cudaCreateChannelDesc<uchar4>();mapped.extent=make_cudaExtent(W,H,0);mapped.numLevels=1;mapped.flags=cudaArraySurfaceLoadStore;
-        Cu(cudaExternalMemoryGetMappedMipmappedArray(&image.mip,image.memory,&mapped),"RIFE image map");cudaArray_t array=nullptr;Cu(cudaGetMipmappedArrayLevel(&array,image.mip,0),"RIFE array");
-        cudaResourceDesc surface{};surface.resType=cudaResourceTypeArray;surface.res.array.array=array;Cu(cudaCreateSurfaceObject(&image.surface,&surface),"RIFE surface");
+        Cu(cudaExternalMemoryGetMappedMipmappedArray(&image.mip,image.memory,&mapped),"RIFE image map");
+        Cu(cudaGetMipmappedArrayLevel(&image.array,image.mip,0),"RIFE array");
+        cudaResourceDesc surface{};surface.resType=cudaResourceTypeArray;surface.res.array.array=image.array;Cu(cudaCreateSurfaceObject(&image.surface,&surface),"RIFE surface");
         D3D11_VIDEO_PROCESSOR_OUTPUT_VIEW_DESC view{};view.ViewDimension=D3D11_VPOV_DIMENSION_TEXTURE2D;Hr(vd->CreateVideoProcessorOutputView(image.texture.Get(),nativeEnum.Get(),&view,&image.output),"RIFE native output");
     }
     void Initialize(ID3D11Device* d,ID3D11DeviceContext* c,ID3D11VideoDevice* videoDevice,ID3D11VideoContext* videoContext,int width,int height,int fps,Scale initialScale) {
@@ -287,12 +309,28 @@ struct Half::Impl {
         Hr(vd->CreateVideoProcessorEnumerator(&content,&nativeEnum),"RIFE native enumerator");Hr(vd->CreateVideoProcessor(nativeEnum.Get(),0,&native),"RIFE native processor");
         RECT rect{0,0,LONG(W),LONG(H)};vc->VideoProcessorSetStreamAutoProcessingMode(native.Get(),0,FALSE);vc->VideoProcessorSetStreamFrameFormat(native.Get(),0,D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE);vc->VideoProcessorSetStreamSourceRect(native.Get(),0,TRUE,&rect);vc->VideoProcessorSetStreamDestRect(native.Get(),0,TRUE,&rect);vc->VideoProcessorSetOutputTargetRect(native.Get(),TRUE,&rect);
         vc1->VideoProcessorSetOutputColorSpace1(native.Get(),DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
-        for(auto& image:images)ImageInit(image);
+        for(int i=0;i<3;++i)ImageInit(images[i]);
         Hr(device->CreateFence(0,D3D11_FENCE_FLAG_SHARED,IID_PPV_ARGS(&fence)),"RIFE fence");HANDLE handle=nullptr;Hr(fence->CreateSharedHandle(nullptr,GENERIC_ALL,nullptr,&handle),"RIFE fence handle");cudaExternalSemaphoreHandleDesc sem{};sem.type=cudaExternalSemaphoreHandleTypeD3D11Fence;sem.handle.win32.handle=handle;const auto imported=cudaImportExternalSemaphore(&semaphore,&sem);CloseHandle(handle);Cu(imported,"RIFE fence import");
         complete=CreateEventW(nullptr,FALSE,FALSE,nullptr);timer=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);Check(complete&&timer,"RIFE timer/event");
         auto root=RuntimeFolder();
 #ifdef LLCV_RIFE_OPTIONAL
-        if(IsVfg(initialScale)){vfg=std::make_unique<VfgLive>();vfg->Init(VfgDirectory(),selected,W,H,initialScale==Scale::VfgMedium,stream);scale=initialScale;activeScale.store(scale);return;}
+        if(IsVfg(initialScale)){
+            vfg=std::make_unique<VfgLive>();
+            const auto directory=VfgDirectory();
+            vfgLoading=std::async(std::launch::async,[this,directory,selected,initialScale]{
+                CudaContextScope current(cudaContext);
+                Check(bool(current),"VFG loader context activation");
+                const auto begin=Now();
+                vfg->Init(directory,selected,W,H,initialScale==Scale::VfgMedium,stream);
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
+                if(vfgInputTrial!=VfgInputTrial::Default)
+                    vfg->reuseInputs=vfgInputTrial==VfgInputTrial::Reuse;
+#endif
+                fprintf(stderr,"[vfg] background setup %.1f ms\n",(Now()-begin)/1000.);
+            });
+            status=Status::Pending;
+            scale=initialScale;activeScale.store(scale);return;
+        }
 #endif
         auto load=[&](const wchar_t* name){auto value=LoadLibraryExW((root/name).c_str(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);Check(value!=nullptr,"RIFE runtime file missing");return value;};
         trtDll=load(L"nvinfer_10.dll");using Factory=void*(*)(void*,int32_t)noexcept;runtime.reset(static_cast<nvinfer1::IRuntime*>(Bind<Factory>(trtDll,"createInferRuntime_INTERNAL")(&logger,NV_TENSORRT_VERSION)));Check(bool(runtime),"RIFE runtime version");
@@ -323,12 +361,20 @@ struct Half::Impl {
         trace.init(stream);
 #endif
     }
-    ID3D11VideoProcessorInputView* Submit(ID3D11Texture2D* source,ID3D11VideoProcessor* original,ID3D11VideoProcessorEnumerator* originalEnum,int fps,int64_t arrival) {
+    ID3D11VideoProcessorInputView* Submit(ID3D11Texture2D* source,ID3D11VideoProcessor* original,ID3D11VideoProcessorEnumerator* originalEnum,int fps,int64_t arrival,[[maybe_unused]] unsigned vfg120Multiplier, int64_t vfgAutoSlotUs) {
+        bool paced120=false;
+#ifdef LLCV_RIFE_OPTIONAL
+        vfgSecondTicket=0;
+        paced120=vfg&&vfg120Multiplier>=2;
+        const bool thirds=paced120&&vfg120Multiplier==3;
+        const uint64_t submittedIntent=intentChanges.load(std::memory_order_acquire);
+        if(thirds&&!images[3].texture)ImageInit(images[3]);
+#endif
 #ifdef LLCV_FLYHIGH_TEST
         const auto providerTicket=providerEpoch.load(std::memory_order_acquire);
         if(IsFlyHigh()){history=false;status=Status::Pending;return nullptr;}
 #endif
-        if(ticket&&fence->GetCompletedValue()<ticket){history=false;++busy;status=Status::Late;return nullptr;}
+        if(ticket&&!FenceReady()){history=false;++busy;status=Status::Busy;return nullptr;}
         HarvestTiming();
 #ifdef LLCV_RIFE_AUTO_UI_TEST
         const int protect=HudWidthFor(scale);
@@ -349,12 +395,22 @@ struct Half::Impl {
         D3D11_VIDEO_PROCESSOR_INPUT_VIEW_DESC desc{};desc.ViewDimension=D3D11_VPIV_DIMENSION_TEXTURE2D;
         size_t slot=0;while(slot<cachedSources.size()&&cachedSources[slot].Get()!=source&&cachedSources[slot])++slot;
         Check(slot<cachedSources.size(),"RIFE upload surface count changed");
-        if(!cachedInputs[slot]){cachedSources[slot]=source;Hr(vd->CreateVideoProcessorInputView(source,nativeEnum.Get(),&desc,&cachedInputs[slot]),"RIFE native input");}
         D3D11_TEXTURE2D_DESC srcDesc{};source->GetDesc(&srcDesc);
+        bool copied=false;
         if(srcDesc.Format==DXGI_FORMAT_R8G8B8A8_UNORM||srcDesc.Format==DXGI_FORMAT_B8G8R8X8_UNORM){
-            DXGI_COLOR_SPACE_TYPE space{};vc1->VideoProcessorGetStreamColorSpace1(original,0,&space);vc1->VideoProcessorSetStreamColorSpace1(native.Get(),0,space);
+            DXGI_COLOR_SPACE_TYPE space{};vc1->VideoProcessorGetStreamColorSpace1(original,0,&space);
+            if(IsVfg(scale)&&llcv::video::CanCopyVfgRgbInput(srcDesc,space,W,H)){
+                context->CopyResource(images[parity].texture.Get(),source);
+                copied=true;
+            }else vc1->VideoProcessorSetStreamColorSpace1(native.Get(),0,space);
         }else{D3D11_VIDEO_PROCESSOR_COLOR_SPACE color{};vc->VideoProcessorGetStreamColorSpace(original,0,&color);vc->VideoProcessorSetStreamColorSpace(native.Get(),0,&color);}
-        D3D11_VIDEO_PROCESSOR_STREAM s{};s.Enable=TRUE;s.pInputSurface=cachedInputs[slot].Get();Hr(vc->VideoProcessorBlt(native.Get(),images[parity].output.Get(),0,1,&s),"RIFE NV12 RGB conversion");
+        if(!copied){
+            if(!cachedInputs[slot]){cachedSources[slot]=source;Hr(vd->CreateVideoProcessorInputView(source,nativeEnum.Get(),&desc,&cachedInputs[slot]),"RIFE native input");}
+            D3D11_VIDEO_PROCESSOR_STREAM s{};s.Enable=TRUE;s.pInputSurface=cachedInputs[slot].Get();Hr(vc->VideoProcessorBlt(native.Get(),images[parity].output.Get(),0,1,&s),"Interpolation input conversion");
+        }
+#ifdef LLCV_RIFE_OPTIONAL
+        if(vfg)vfgInputGenerations[parity]=++vfgCaptureGeneration;
+#endif
         if(!history){
 #ifdef LLCV_RIFE_TRAJECTORY
             resetPath=true;
@@ -377,14 +433,33 @@ struct Half::Impl {
 #endif
             history=true;parity=1-parity;status=Status::Pending;return nullptr;
         }
+        const bool autoPaced=paced120||vfgAutoSlotUs>0;
+        const auto autoDeadline=arrival+(vfgAutoSlotUs>0?vfgAutoSlotUs:8'333)-1'000;
+        if(autoPaced&&Now()>=autoDeadline){
+            parity=1-parity; // retain the current endpoint, but do not queue stale output
+            ++late;++modeLate[ScaleIndex(scale)];status=Status::Late;return nullptr;
+        }
         const bool quality=qualityComparison.load(std::memory_order_acquire);
 #ifdef LLCV_RIFE_TRAJECTORY
         const auto submitUs=trace.anchor?Now():0;
 #endif
-        const UINT current=parity;parity=1-parity;const auto available=++serial;ticket=++serial;Hr(context->Signal(fence.Get(),available),"RIFE input signal");context->Flush();
+        const UINT current=parity;parity=1-parity;const auto available=++serial;
+        const auto firstTicket=++serial;ticket=firstTicket;
+        Hr(context->Signal(fence.Get(),available),"RIFE input signal");context->Flush();
         cudaExternalSemaphoreWaitParams wait{};wait.params.fence.value=available;Cu(cudaWaitExternalSemaphoresAsync(&semaphore,&wait,1,stream),"RIFE input wait");Cu(cudaEventRecord(gpuBegin,stream),"Interpolation timing start");
 #ifdef LLCV_RIFE_OPTIONAL
-        if(vfg){cudaArray_t a[3]{};for(int i=0;i<3;++i)Cu(cudaGetMipmappedArrayLevel(&a[i],images[i].mip,0),"VFG shared image");vfg->Process(a[1-current],a[current],a[2],stream);}else
+        if(vfg){
+            vfg->PreparePair({images[0].array,images[1].array},vfgInputGenerations,current,thirds?3u:2u,stream);
+            vfg->Generate(1,images[2].array,stream);
+            if(thirds){
+                // Separate surfaces and fence values let D3D consume the first
+                // result without waiting on the second CUDA invocation.
+                cudaExternalSemaphoreSignalParams first{};first.params.fence.value=firstTicket;
+                Cu(cudaSignalExternalSemaphoresAsync(&semaphore,&first,1,stream),"VFG first third signal");
+                ticket=++serial;
+                vfg->Generate(2,images[3].array,stream);
+            }
+        }else
 #endif
         {Cu(pack(images[1-current].surface,images[current].surface,input,W,H,stream),"RIFE input pack");
 #ifdef LLCV_RIFE_AUTO_UI_TEST
@@ -401,14 +476,15 @@ struct Half::Impl {
         Cu(unpack(output,images[2].surface,W,H,stream),"RIFE output unpack");}Cu(cudaEventRecord(gpuEnd,stream),"RIFE timing finish");timingPending=true;cudaExternalSemaphoreSignalParams signal{};signal.params.fence.value=ticket;Cu(cudaSignalExternalSemaphoresAsync(&semaphore,&signal,1,stream),"RIFE output signal");
         // Quality comparison explicitly trades responsiveness for seeing the
         // selected model. It still has one job and a bounded, cancellable wait.
-        const auto deadline=CompletionDeadlineUs(arrival,Now(),fps,quality);const auto remaining=deadline-Now();
-        if(remaining>0&&fence->GetCompletedValue()<ticket){
-            ResetEvent(complete);Hr(fence->SetEventOnCompletion(ticket,complete),"RIFE completion event");
+        const auto deadline=autoPaced?autoDeadline:CompletionDeadlineUs(arrival,Now(),fps,quality);
+        const auto remaining=deadline-Now();
+        if(remaining>0&&!FenceReady(firstTicket)){
+            ResetEvent(complete);Hr(fence->SetEventOnCompletion(firstTicket,complete),"RIFE completion event");
             // Millisecond rounding of an 8.33ms budget can wake *after* the
             // deadline even when CUDA completed in time. Sleep for the coarse
             // portion, then use a bounded pause loop for the final sub-ms gap.
-            if(quality){
-                while(fence->GetCompletedValue()<ticket&&Now()<deadline&&requested.load()&&qualityComparison.load()&&selectedScale.load()==scale
+            if(quality&&!autoPaced){
+                while(!FenceReady()&&Now()<deadline&&requested.load()&&qualityComparison.load()&&selectedScale.load()==scale
 #ifdef LLCV_FLYHIGH_TEST
                     &&!IsFlyHigh()&&providerEpoch.load()==providerTicket
 #endif
@@ -420,10 +496,10 @@ struct Half::Impl {
             }else{
                 const auto sleepMs=remaining>1500?DWORD((remaining-1500)/1000):0;
                 if(sleepMs)WaitForSingleObject(complete,sleepMs);
-                while(fence->GetCompletedValue()<ticket&&Now()<deadline&&requested.load(std::memory_order_relaxed))YieldProcessor();
+                while(!FenceReady(firstTicket)&&Now()<deadline&&requested.load(std::memory_order_relaxed))YieldProcessor();
             }
         }
-        const bool completed=fence->GetCompletedValue()>=ticket;
+        const bool completed=FenceReady(firstTicket);
         const auto decision=Now();
         const bool ready=completed&&decision<=deadline;
 #ifdef LLCV_RIFE_TRAJECTORY
@@ -434,6 +510,9 @@ struct Half::Impl {
 #endif
         HarvestTiming();
         if(!requested.load(std::memory_order_acquire)||selectedScale.load()!=scale||qualityComparison.load()!=quality
+#ifdef LLCV_RIFE_OPTIONAL
+            ||(autoPaced&&intentChanges.load(std::memory_order_acquire)!=submittedIntent)
+#endif
 #ifdef LLCV_FLYHIGH_TEST
             ||IsFlyHigh()||providerEpoch.load()!=providerTicket
 #endif
@@ -446,11 +525,26 @@ struct Half::Impl {
         if(!ready){++late;++modeLate[ScaleIndex(scale)];status=Status::Late;return nullptr;}
         if(pairAfterJobs&&++completedPairs==pairAfterJobs)pairRequested=true;
         if(pairRequested.exchange(false)&&!IsVfg(scale))SavePair(fps,pairPreviousArrival,arrival,quality);
-        Hr(context->Wait(fence.Get(),ticket),"RIFE output acquire");
-        if(ownerEnum.Get()!=originalEnum){generatedView.Reset();ownerEnum=originalEnum;Hr(vd->CreateVideoProcessorInputView(images[2].texture.Get(),ownerEnum.Get(),&desc,&generatedView),"RIFE generated input view");}
+        Hr(context->Wait(fence.Get(),firstTicket),"RIFE output acquire");
+        if(ownerEnum.Get()!=originalEnum){
+            generatedView.Reset();ownerEnum=originalEnum;
+#ifdef LLCV_RIFE_OPTIONAL
+            vfgSecondView.Reset();
+#endif
+            Hr(vd->CreateVideoProcessorInputView(images[2].texture.Get(),ownerEnum.Get(),&desc,&generatedView),"RIFE generated input view");
+        }
+#ifdef LLCV_RIFE_OPTIONAL
+        if(thirds){
+            if(!vfgSecondView)Hr(vd->CreateVideoProcessorInputView(images[3].texture.Get(),ownerEnum.Get(),&desc,&vfgSecondView),"VFG second third view");
+            vfgSecondTicket=ticket;vfgThirdsIntent=submittedIntent;vfgSecondDeadline=arrival+15'666;
+        }
+#endif
         status=Status::Active;return generatedView.Get();
     }
     ~Impl(){
+#ifdef LLCV_RIFE_OPTIONAL
+        if(vfgLoading.valid())vfgLoading.wait(); // Loader owns the effect and borrows this stream.
+#endif
         CudaContextScope current(cudaContext);
         if(stream)cudaStreamSynchronize(stream);
 #ifdef LLCV_RIFE_OPTIONAL
@@ -494,11 +588,24 @@ struct Half::VulkanFast {
     Ptr<ID3D11VideoProcessorInputView> generatedView;
     Ptr<ID3D11Fence> fence;HANDLE complete=nullptr,timer=nullptr;
     std::unique_ptr<rife_vulkan::FastBackend> backend; // Released before the shared textures.
+    // Unlike a std::async future, abandoning this state does not wait for the loader.
+    std::future<std::unique_ptr<rife_vulkan::FastBackend>> loading;
+    std::stop_source startupStop;
+    int64_t startupAt=0;
     UINT64 serial=0,ticket=0;bool history=false;int64_t previousArrival=0,originalAt=0;
     // Session statistics, written to the log when playback stops.
-    struct Row{int64_t arrival,submitted,decided,deadline;int outcome;};
+    struct Row{
+        int64_t arrival,submitted,decided,deadline;
+        int outcome;
+        int64_t generatedPresentEnd=0,originalPresentBegin=0,originalPresentEnd=0;
+        uint64_t ticket=0;
+        rife_vulkan::SubmissionTiming vulkan{};
+    };
     std::vector<Row> rows;std::vector<double> gpuMs;
+    bool traceSubmission=false;
+    size_t lastTicketRow=0;
     uint64_t pairs=0,seeds=0,onTime=0,lateCount=0,busyCount=0,cancelled=0;
+    uint64_t inputAttempts=0,generatedPresented=0;
     uint64_t rgbCopies=0,rgbConversions=0;
     void Texture(Ptr<ID3D11Texture2D>& texture,const char* what){
         D3D11_TEXTURE2D_DESC desc{};desc.Width=W;desc.Height=H;desc.MipLevels=desc.ArraySize=1;desc.Format=DXGI_FORMAT_R8G8B8A8_UNORM;desc.SampleDesc.Count=1;desc.Usage=D3D11_USAGE_DEFAULT;
@@ -518,18 +625,38 @@ struct Half::VulkanFast {
         Hr(vd->CreateVideoProcessorOutputView(input.Get(),nativeEnum.Get(),&view,&inputTarget),"Vulkan input conversion target");
         Hr(device->CreateFence(0,D3D11_FENCE_FLAG_SHARED,IID_PPV_ARGS(&fence)),"Vulkan shared fence");
         complete=CreateEventW(nullptr,FALSE,FALSE,nullptr);timer=CreateWaitableTimerExW(nullptr,nullptr,CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,TIMER_ALL_ACCESS);Check(complete&&timer,"Vulkan timer/event");
-        const auto preset=scale==Scale::Half?rife_vulkan::Preset::Half:rife_vulkan::Preset::Fast;
-        backend=std::make_unique<rife_vulkan::FastBackend>(device.Get(),input.Get(),output.Get(),fence.Get(),std::filesystem::path(vulkanModelDirectory),preset,vulkanHud,vulkanHudChroma);
-#ifdef LLCV_RIFE_VULKAN_BUNDLED
-        if(!useBundledInterpolation)
-#endif
-        {rows.reserve(65536);gpuMs.reserve(65536);}
+        traceSubmission=!vulkanTraceFile.empty();
+        if(traceSubmission){rows.reserve(65536);gpuMs.reserve(65536);}
+    }
+    bool PollBackend(){
+        if(backend)return true;
+        if(!startupAt)startupAt=Now();
+        if(!loading.valid()){
+            const auto preset=scale==Scale::Half?rife_vulkan::Preset::Half:rife_vulkan::Preset::Fast;
+            loading=rife_vulkan::FastBackend::TryInitializeAsync(device.Get(),input.Get(),output.Get(),fence.Get(),
+                std::filesystem::path(vulkanModelDirectory),preset,vulkanHud,vulkanHudChroma,traceSubmission,startupStop);
+        }
+        if(!loading.valid()||loading.wait_for(std::chrono::seconds(0))!=std::future_status::ready){
+            if(VulkanStartupExpired(startupAt,Now())){
+                startupStop.request_stop();
+                throw std::runtime_error("Vulkan RIFE initialization timed out; continuing original playback");
+            }
+            return false;
+        }
+        try{backend=loading.get();}
+        catch(const rife_vulkan::BackendRetiring&){return false;}
         activeScale.store(scale);status=Status::Pending;
         fwprintf(stderr,L"[rife-vulkan] %s ready on %s; %ux%u, D3D11 shared textures and fence; HUD protection %s.\n",
                  scale==Scale::Half?L"Half":L"Fast",backend->DeviceName().c_str(),W,H,
                  vulkanHudChroma?L"on (edge history + chroma, 16 px)":vulkanHud?L"on (edge history, 16 px)":L"off");
+        return true;
     }
     void Harvest(){
+        if(backend&&traceSubmission){
+            rife_vulkan::SubmissionTiming timing;
+            if(backend->TakeSubmissionTiming(timing)&&lastTicketRow<rows.size()&&rows[lastTicketRow].ticket==timing.ticket)
+                rows[lastTicketRow].vulkan=timing;
+        }
         double ms=0;
         if(backend&&backend->TakeGpuMs(ms)&&ms>=0){
             if(gpuMs.size()<gpuMs.capacity())gpuMs.push_back(ms);
@@ -538,12 +665,23 @@ struct Half::VulkanFast {
             auto old=maxGpuUs.load();while(old<us&&!maxGpuUs.compare_exchange_weak(old,us)){}
         }
     }
-    void Record(int64_t arrival,int64_t submitted,int64_t decided,int64_t deadline,int outcome){
-        if(rows.size()<rows.capacity())rows.push_back({arrival,submitted,decided,deadline,outcome});
+    void Record(int64_t arrival,int64_t submitted,int64_t decided,int64_t deadline,int outcome,uint64_t jobTicket=0){
+        if(rows.size()>=rows.capacity())return;
+        if(jobTicket)lastTicketRow=rows.size();
+        rows.push_back({arrival,submitted,decided,deadline,outcome,0,0,0,jobTicket});
+    }
+    bool FenceReady(SharedFenceState state) const {
+        if(state==SharedFenceState::DeviceRemoved) {
+            const auto reason=device->GetDeviceRemovedReason();
+            Hr(FAILED(reason)?reason:DXGI_ERROR_DEVICE_REMOVED,"Vulkan shared D3D11 fence");
+        }
+        return state==SharedFenceState::Ready;
     }
     ID3D11VideoProcessorInputView* Submit(ID3D11Texture2D* source,ID3D11VideoProcessor* original,ID3D11VideoProcessorEnumerator* originalEnum,int fps,int64_t arrival){
-        if(ticket&&(fence->GetCompletedValue()<ticket||!backend->Free())){
-            history=false;++busy;++busyCount;Record(arrival,0,Now(),0,3);status=Status::Late;return nullptr;
+        ++inputAttempts;
+        const auto fenceValue=[&]{return fence->GetCompletedValue();};
+        if(ticket&&!FenceReady(CheckPreviousVulkanJob(ticket,[&]{return backend->Free();},fenceValue))){
+            history=false;++busy;++busyCount;Record(arrival,0,Now(),0,3);status=Status::Busy;return nullptr;
         }
         Harvest();
         D3D11_TEXTURE2D_DESC srcDesc{};source->GetDesc(&srcDesc);
@@ -594,25 +732,36 @@ struct Half::VulkanFast {
         const auto submitted=Now();
         const auto available=++serial;ticket=++serial;
         Hr(context->Signal(fence.Get(),available),"Vulkan input signal");context->Flush();
-        backend->Enqueue(available,ticket,arrival,rgbCopy&&mirror&&flipY);
-        if(!step.pairReady){history=true;++seeds;Record(arrival,submitted,submitted,0,4);status=Status::Pending;return nullptr;}
+        const auto deadline=CompletionDeadlineUs(arrival,submitted,fps,false);
+        const auto admitted=Now();
+        const auto kind=CanGeneratePair(step.pairReady,admitted,deadline)
+            ?rife_vulkan::JobKind::Generate:rife_vulkan::JobKind::HistoryOnly;
+        backend->Enqueue(available,ticket,arrival,rgbCopy&&mirror&&flipY,kind,deadline);
+        if(!step.pairReady){history=true;++seeds;Record(arrival,submitted,submitted,0,4,ticket);status=Status::Pending;return nullptr;}
         history=true;++pairs;
-        const auto deadline=CompletionDeadlineUs(arrival,submitted,fps,false);const auto remaining=deadline-Now();
-        if(remaining>0&&fence->GetCompletedValue()<ticket){
+        const auto miss=[&](int64_t decided){
+            ++late;++lateCount;++modeLate[ScaleIndex(scale)];
+            Record(arrival,submitted,decided,deadline,1,ticket);status=Status::Late;
+        };
+        if(kind==rife_vulkan::JobKind::HistoryOnly){miss(admitted);return nullptr;}
+        const auto remaining=deadline-Now();
+        if(remaining>0&&!FenceReady(SharedFenceProgress(fenceValue(),ticket))){
             ResetEvent(complete);Hr(fence->SetEventOnCompletion(ticket,complete),"Vulkan completion event");
             const auto sleepMs=remaining>1500?DWORD((remaining-1500)/1000):0;
             if(sleepMs)WaitForSingleObject(complete,sleepMs);
-            while(fence->GetCompletedValue()<ticket&&Now()<deadline&&requested.load(std::memory_order_relaxed))YieldProcessor();
+            while(!FenceReady(SharedFenceProgress(fenceValue(),ticket))&&Now()<deadline&&!backend->HasFailed()&&
+                requested.load(std::memory_order_relaxed))YieldProcessor();
         }
-        const bool completed=fence->GetCompletedValue()>=ticket;
+        if(backend->HasFailed())backend->Free(); // Rethrows even without a fence signal.
+        const bool completed=FenceReady(SharedFenceProgress(fenceValue(),ticket));
         const auto decision=Now();
-        const bool ready=completed&&decision<=deadline;
+        const bool ready=completed&&backend->GeneratesOutputFor(ticket)&&decision<=deadline;
         if(!requested.load(std::memory_order_acquire)||!VulkanSelected()){
-            history=false;++cancelled;++modeCancelled[ScaleIndex(scale)];Record(arrival,submitted,decision,deadline,2);
+            history=false;++cancelled;++modeCancelled[ScaleIndex(scale)];Record(arrival,submitted,decision,deadline,2,ticket);
             status=requested.load()?Status::Pending:Status::Off;return nullptr;
         }
-        if(!ready){++late;++lateCount;++modeLate[ScaleIndex(scale)];Record(arrival,submitted,decision,deadline,1);status=Status::Late;return nullptr;}
-        ++onTime;Record(arrival,submitted,decision,deadline,0);
+        if(!ready){miss(decision);return nullptr;}
+        ++onTime;Record(arrival,submitted,decision,deadline,0,ticket);
         Hr(context->Wait(fence.Get(),ticket),"Vulkan output acquire");
         if(ownerEnum.Get()!=originalEnum){generatedView.Reset();ownerEnum=originalEnum;Hr(vd->CreateVideoProcessorInputView(output.Get(),ownerEnum.Get(),&desc,&generatedView),"Vulkan generated input view");}
         status=Status::Active;return generatedView.Get();
@@ -624,14 +773,34 @@ struct Half::VulkanFast {
         LARGE_INTEGER due{};due.QuadPart=-LONGLONG(remaining*10);
         if(SetWaitableTimer(timer,&due,0,nullptr,nullptr,FALSE))WaitForSingleObject(timer,DWORD((remaining+999)/1000+10));
     }
-    static double Percentile(std::vector<double> v,double p){
-        if(v.empty())return 0;std::sort(v.begin(),v.end());
-        return v[std::min(v.size()-1,size_t(p*double(v.size()-1)+0.5))];
+    static void ReportDistribution(const wchar_t* label,std::vector<double>& values){
+        if(values.empty()){
+            fwprintf(stderr,L"[rife-vulkan] %ls: not measured (n=0)\n",label);
+            return;
+        }
+        std::sort(values.begin(),values.end());
+        const auto percentile=[&](double p){return values[size_t(p*double(values.size()-1)+0.5)];};
+        fwprintf(stderr,L"[rife-vulkan] %ls p50=%.3f p95=%.3f p99=%.3f (n=%zu)\n",
+            label,percentile(.5),percentile(.95),percentile(.99),values.size());
     }
     void Report(){
         Harvest();
-        std::vector<double> ready;
-        for(const auto& r:rows)if(r.outcome==0)ready.push_back(double(r.decided-r.arrival)/1000.0);
+        std::vector<double> ready, inputWait, workerPrep, enqueueToSubmit;
+        uint64_t measuredGenerate=0,generateSubmittedAfterDeadline=0,expiredBeforeGraph=0;
+        for(const auto& r:rows){
+            if(r.outcome==0)ready.push_back(double(r.decided-r.arrival)/1000.0);
+            const auto& t=r.vulkan;
+            if(t.expiredBeforeGraph)++expiredBeforeGraph;
+            if(t.inputReadyUs)inputWait.push_back(double(t.inputReadyUs-t.inputWaitBeginUs)/1000.0);
+            if(t.inputWaitBeginUs)workerPrep.push_back(double(t.inputWaitBeginUs-t.enqueuedUs)/1000.0);
+            if(t.submitBeginUs){
+                enqueueToSubmit.push_back(double(t.submitBeginUs-t.enqueuedUs)/1000.0);
+                if(t.submitEndUs&&t.submitResult==0&&t.kind==rife_vulkan::JobKind::Generate&&r.deadline){
+                    ++measuredGenerate;
+                    if(t.submitBeginUs>=r.deadline)++generateSubmittedAfterDeadline;
+                }
+            }
+        }
         const auto shown=pairs?double(onTime)*100.0/double(pairs):0.0;
         fwprintf(stderr,L"[rife-vulkan] pid=%lu\n",GetCurrentProcessId());
         if(rgbCopies||rgbConversions)
@@ -640,9 +809,20 @@ struct Half::VulkanFast {
         fwprintf(stderr,L"[rife-vulkan] pairs=%llu on_time=%llu (%.2f%%) late=%llu busy=%llu seeds=%llu cancelled=%llu\n",
             static_cast<unsigned long long>(pairs),static_cast<unsigned long long>(onTime),shown,static_cast<unsigned long long>(lateCount),
             static_cast<unsigned long long>(busyCount),static_cast<unsigned long long>(seeds),static_cast<unsigned long long>(cancelled));
-        fwprintf(stderr,L"[rife-vulkan] arrival->ready ms p50=%.3f p95=%.3f p99=%.3f; GPU ms p50=%.3f p95=%.3f p99=%.3f (n=%zu)\n",
-            Percentile(ready,.5),Percentile(ready,.95),Percentile(ready,.99),
-            Percentile(gpuMs,.5),Percentile(gpuMs,.95),Percentile(gpuMs,.99),gpuMs.size());
+        fwprintf(stderr,L"[rife-vulkan] generated Present accepted=%llu / interpolation inputs=%llu (%.2f%%; includes busy/seed inputs)\n",
+            static_cast<unsigned long long>(generatedPresented),static_cast<unsigned long long>(inputAttempts),
+            inputAttempts?double(generatedPresented)*100.0/double(inputAttempts):0.0);
+        ReportDistribution(L"arrival->ready ms (on-time only)",ready);
+        ReportDistribution(L"GPU ms",gpuMs);
+        if(traceSubmission){
+            ReportDistribution(L"enqueue->input check ms",workerPrep);
+            ReportDistribution(L"D3D11 input wait ms (completed only)",inputWait);
+            ReportDistribution(L"enqueue->Vulkan submit ms",enqueueToSubmit);
+            fwprintf(stderr,L"[rife-vulkan] generated jobs submitted at/after deadline=%llu / %llu traced\n",
+                static_cast<unsigned long long>(generateSubmittedAfterDeadline),static_cast<unsigned long long>(measuredGenerate));
+            fwprintf(stderr,L"[rife-vulkan] expired before graph; kept only history=%llu\n",
+                static_cast<unsigned long long>(expiredBeforeGraph));
+        }
         uint64_t hudJobs=0,hudActive=0;double hudCore=0;
         uint64_t chromaJobs=0,chromaCapped=0;
         double chromaCore=0;
@@ -655,27 +835,118 @@ struct Half::VulkanFast {
         }
         if(vulkanTraceFile.empty()||rows.empty())return;
         try{
-            std::ofstream csv(std::filesystem::path(vulkanTraceFile),std::ios::app);
+            constexpr auto header="pid,arrival_us,submitted_us,decided_us,deadline_us,outcome,"
+                "generated_present_end_us,original_present_begin_us,original_present_end_us,ticket,"
+                "worker_enqueued_us,d3d_input_wait_begin_us,d3d_input_ready_us,vk_submit_begin_us,vk_submit_end_us,vk_job_kind,vk_submit_result,expired_before_graph";
+            const std::filesystem::path tracePath(vulkanTraceFile);
+            {
+                std::ifstream existing(tracePath);
+                if(std::string line;std::getline(existing,line)&&line!=header)
+                    throw std::runtime_error("incompatible trace format; use a new CSV file");
+            }
+            std::ofstream csv(tracePath,std::ios::app);
             csv.exceptions(std::ios::badbit|std::ios::failbit);
             // The process id ties each row to the same run's log lines.
-            if(csv.tellp()==0)csv<<"pid,arrival_us,submitted_us,decided_us,deadline_us,outcome\n";
+            if(csv.tellp()==0)csv<<header<<'\n';
             static constexpr const char* names[]{"ready","late","cancelled","busy","seed","unsupported"};
             const auto pid=GetCurrentProcessId();
-            for(const auto& r:rows)csv<<pid<<','<<r.arrival<<','<<r.submitted<<','<<r.decided<<','<<r.deadline<<','<<names[r.outcome]<<'\n';
+            for(const auto& r:rows){
+                const auto& t=r.vulkan;
+                csv<<pid<<','<<r.arrival<<','<<r.submitted<<','<<r.decided<<','<<r.deadline<<','<<names[r.outcome]
+                    <<','<<r.generatedPresentEnd<<','<<r.originalPresentBegin<<','<<r.originalPresentEnd<<','<<r.ticket
+                    <<','<<t.enqueuedUs<<','<<t.inputWaitBeginUs<<','<<t.inputReadyUs<<','<<t.submitBeginUs<<','<<t.submitEndUs
+                    <<','<<(t.ticket?(t.kind==rife_vulkan::JobKind::Generate?"generate":"history"):"")<<',';
+                if(t.submitEndUs)csv<<t.submitResult;
+                csv<<','<<int(t.expiredBeforeGraph)<<'\n';
+            }
         }catch(const std::exception& e){fprintf(stderr,"[rife-vulkan] trace not written: %s\n",e.what());}
     }
     ~VulkanFast(){
-        // Retire the in-flight job before the shared textures are released.
-        if(backend){
-            const auto start=Now();
-            while(ticket&&fence&&fence->GetCompletedValue()<ticket&&Now()-start<2000000)Sleep(1);
-            try{while(!backend->Free()&&Now()-start<2000000)Sleep(1);}catch(...){}
-            Report();
-        }
+        startupStop.request_stop();
+        // The backend keeps ownership of the shared textures until retirement.
+        if(backend)Report();
         backend.reset();
         if(complete)CloseHandle(complete);if(timer)CloseHandle(timer);
     }
 };
+#endif
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
+struct Half::VfgPacingTrace {
+    struct Row {
+        int64_t arrival=0, submitBegin=0, decision=0, originalTarget=0;
+        int64_t generatedBegin=0, generatedEnd=0, originalBegin=0, originalEnd=0;
+        int width=0, height=0, fps=0;
+        Status state=Status::Pending;
+        uint64_t busyBefore=0;
+        bool wasBusy=false;
+    };
+    static inline unsigned nextInstance=0; // Render thread only.
+    unsigned instance=++nextInstance;
+    std::vector<Row> rows;
+    VfgPacingTrace(){rows.reserve(16384);}
+    Row* Find(int64_t arrival){
+        return !rows.empty()&&rows.back().arrival==arrival?&rows.back():nullptr;
+    }
+    ~VfgPacingTrace(){
+        if(rows.empty())return;
+        try {
+            const std::filesystem::path file(vfgPacingTraceFile);
+            std::ofstream out(file,std::ios::app);
+            out.exceptions(std::ios::badbit|std::ios::failbit);
+            if(out.tellp()==0)
+                out<<"pid,instance,pacing,input_mode,width,height,fps,arrival_us,submit_begin_us,decision_us,state,busy,"
+                     "original_target_us,generated_begin_us,generated_end_us,original_begin_us,original_end_us\n";
+            const auto pid=GetCurrentProcessId();
+            const auto mode=vfgTryCapturePacing?"capture":"legacy";
+            const auto inputMode=vfgInputTrial==VfgInputTrial::Reuse?"reuse":
+                vfgInputTrial==VfgInputTrial::Fixed?"fixed":"default";
+            for(const auto& r:rows){
+                const char* outcome="pending";
+                switch(r.state){
+                    case Status::Off:outcome="off";break;
+                    case Status::Pending:break;
+                    case Status::Active:outcome="ready";break;
+                    case Status::Late:outcome="late";break;
+                    case Status::Busy:outcome="busy";break;
+                    case Status::Unsupported:outcome="unsupported";break;
+                    case Status::Failed:outcome="failed";break;
+                }
+                out<<pid<<','<<instance<<','<<mode<<','<<inputMode<<','<<r.width<<','<<r.height<<','<<r.fps<<','
+                   <<r.arrival<<','<<r.submitBegin<<','<<r.decision<<','<<outcome<<','<<r.wasBusy<<','
+                   <<r.originalTarget<<','<<r.generatedBegin<<','<<r.generatedEnd<<','
+                   <<r.originalBegin<<','<<r.originalEnd<<'\n';
+            }
+            out.close();
+        }catch(...){std::fputs("[vfg-pacing] Could not write trace.\n",stderr);}
+    }
+};
+void Half::BeginVfgPacingSample(int64_t arrival,int width,int height,int fps) noexcept {
+    try {
+        if(!vfgPacingTrace_)vfgPacingTrace_=std::make_unique<VfgPacingTrace>();
+    }catch(...){return;}
+    auto& rows=vfgPacingTrace_->rows;
+    if(rows.size()==rows.capacity()||arrival<=0||vfgPacingTrace_->Find(arrival))return;
+    auto& r=rows.emplace_back();
+    r.arrival=arrival;
+    r.width=width;r.height=height;r.fps=fps;
+    r.busyBefore=busy.load(std::memory_order_relaxed);
+    r.submitBegin=Now();
+}
+void Half::RecordVfgPacingDecision(int64_t arrival){
+    if(!vfgPacingTrace_)return;
+    if(auto* r=vfgPacingTrace_->Find(arrival)){
+        r->decision=Now();
+        r->state=status.load(std::memory_order_relaxed);
+        r->wasBusy=busy.load(std::memory_order_relaxed)!=r->busyBefore;
+    }
+}
+void Half::RecordVfgPacingPresent(int64_t arrival,bool interpolated,int64_t begin,int64_t end){
+    if(!vfgPacingTrace_)return;
+    if(auto* r=vfgPacingTrace_->Find(arrival)){
+        if(interpolated){r->generatedBegin=begin;r->generatedEnd=end;}
+        else {r->originalBegin=begin;r->originalEnd=end;}
+    }
+}
 #endif
 Half::Half()=default;Half::~Half()=default;
 void Half::Reset(){
@@ -684,15 +955,18 @@ void Half::Reset(){
     flyHighFailed_=false;
 #endif
 #ifdef LLCV_RIFE_VULKAN
-    vulkanFast_.reset();vulkanFailed_=false;
+    vulkanFast_.reset();vulkanFailedIntent_.reset();
 #endif
     impl_.reset();failed_=false;status=Status::Off;}
 void Half::Invalidate(){
 #ifdef LLCV_RIFE_VULKAN
     if(vulkanFast_)vulkanFast_->history=false;
-    vulkanFailed_=false;
+    vulkanFailedIntent_.reset();
 #endif
     if(impl_){impl_->history=false;
+#ifdef LLCV_RIFE_OPTIONAL
+    impl_->vfgSecondTicket=0;
+#endif
 #ifdef LLCV_RIFE_AUTO_UI_TEST
     impl_->uiReset=true;
 #endif
@@ -702,7 +976,7 @@ void Half::Invalidate(){
     flyHighFailed_=false;
 #endif
 failed_=false;}
-ID3D11VideoProcessorInputView* Half::Submit(ID3D11Device* d,ID3D11DeviceContext* c,ID3D11VideoDevice* vd,ID3D11VideoContext* vc,ID3D11VideoProcessor* processor,ID3D11VideoProcessorEnumerator* owner,ID3D11Texture2D* source,int width,int height,int fps,int64_t arrival){
+ID3D11VideoProcessorInputView* Half::Submit(ID3D11Device* d,ID3D11DeviceContext* c,ID3D11VideoDevice* vd,ID3D11VideoContext* vc,ID3D11VideoProcessor* processor,ID3D11VideoProcessorEnumerator* owner,ID3D11Texture2D* source,int width,int height,int fps,int64_t arrival,unsigned vfg120Multiplier,int64_t vfgAutoSlotUs){
 #ifdef LLCV_FLYHIGH_TEST
     if(IsFlyHigh()){
         impl_.reset();failed_=false;
@@ -718,32 +992,45 @@ ID3D11VideoProcessorInputView* Half::Submit(ID3D11Device* d,ID3D11DeviceContext*
 #ifdef LLCV_RIFE_VULKAN
     if(VulkanSelected()){
         impl_.reset();failed_=false;
-        if(vulkanFailed_){status=Status::Failed;return nullptr;}
+        const auto intent=intentChanges.load(std::memory_order_acquire);
+        if(vulkanFailedIntent_==intent){status=Status::Failed;return nullptr;}
+        // F7 can be toggled twice before another capture frame arrives.
+        // Retry once for the new intent even if the render path never saw Off.
+        vulkanFailedIntent_.reset();
         try{
             if(vulkanFast_&&(vulkanFast_->W!=UINT(width)||vulkanFast_->H!=UINT(height)))vulkanFast_.reset();
-            if(!vulkanFast_){vulkanFast_=std::make_unique<VulkanFast>();vulkanFast_->Initialize(d,c,vd,vc,width,height,fps);return nullptr;}
+            if(!vulkanFast_){
+#ifdef LLCV_RIFE_OPTIONAL
+                fallbackDetail.store(L"");
+#endif
+                vulkanFast_=std::make_unique<VulkanFast>();vulkanFast_->Initialize(d,c,vd,vc,width,height,fps);
+            }
+            if(!vulkanFast_->PollBackend()){status=Status::Pending;return nullptr;}
             return vulkanFast_->Submit(source,processor,owner,fps,arrival);
         }catch(const std::exception& e){
 #ifdef LLCV_RIFE_OPTIONAL
             fallbackDetail.store(L"Vulkan runtime error");
 #endif
             fprintf(stderr,"[rife-vulkan] original fallback: %s\n",e.what());
-            vulkanFast_.reset();vulkanFailed_=true;status=Status::Failed;return nullptr;
+            vulkanFast_.reset();vulkanFailedIntent_=intent;status=Status::Failed;return nullptr;
         }
     }
-    vulkanFast_.reset();vulkanFailed_=false;
+    vulkanFast_.reset();vulkanFailedIntent_.reset();
 #endif
     const auto selected=selectedScale.load(std::memory_order_acquire);
 #ifdef LLCV_INTERPOLATION_RELEASE
     namespace runtime = llcv::vfg_runtime;
     const bool isVfg = IsVfg(selected);
+    // Associate a failure with the request that started the attempt, even if
+    // the user toggles playback while initialization or inference is running.
+    auto attemptIntent = isVfg ? intentChanges.load(std::memory_order_acquire) : 0;
     const auto runtimeStage = isVfg && (!impl_ || impl_->scale != selected || failed_)
         ? runtime::GetStatus().stage : runtime::Stage::Idle;
-    const bool initializingWithoutVerifiedRuntime = isVfg && (!impl_ || impl_->scale != selected) &&
+    bool initializingWithoutVerifiedRuntime = isVfg && (!impl_ || impl_->scale != selected) &&
         runtimeStage != runtime::Stage::Ready;
     if (failed_ && failedScale_ == selected &&
-        !(isVfg && runtime::CanRetryWithInstalledRuntime(failedVfgWithoutVerifiedRuntime_, runtimeStage))) {
-        status = isVfg && failedVfgWithoutVerifiedRuntime_ && runtime::InProgress(runtimeStage)
+        !(isVfg && failedVfg_.CanRetry(attemptIntent, runtimeStage))) {
+        status = isVfg && failedVfg_.withoutVerifiedRuntime && runtime::InProgress(runtimeStage)
             ? Status::Pending : Status::Failed;
         return nullptr;
     }
@@ -753,6 +1040,25 @@ ID3D11VideoProcessorInputView* Half::Submit(ID3D11Device* d,ID3D11DeviceContext*
     failed_=false;
     try{
 #ifdef LLCV_RIFE_OPTIONAL
+        if(impl_ && impl_->vfgLoading.valid()){
+            if(impl_->vfgLoading.wait_for(std::chrono::seconds(0))!=std::future_status::ready){
+                status=Status::Pending;return nullptr;
+            }
+            // If settings changed during loading, let the normal replacement
+            // path below discard that result without latching its failure.
+            if(impl_->scale==selected && impl_->W==UINT(width) && impl_->H==UINT(height)){
+#ifdef LLCV_INTERPOLATION_RELEASE
+                try { impl_->vfgLoading.get(); }
+                catch (...) {
+                    attemptIntent=impl_->vfgLoadIntent;
+                    initializingWithoutVerifiedRuntime=impl_->vfgLoadUnverified;
+                    throw;
+                }
+#else
+                impl_->vfgLoading.get();
+#endif
+            }
+        }
         if(!impl_||impl_->scale!=selected){
             fallbackDetail.store(L"");PrepareOptionalRuntime(selected,width);
         }
@@ -764,14 +1070,22 @@ ID3D11VideoProcessorInputView* Half::Submit(ID3D11Device* d,ID3D11DeviceContext*
 #ifdef LLCV_RIFE_OPTIONAL
         if(impl_&&impl_->scale!=selected&&(IsVfg(impl_->scale)||IsVfg(selected)))impl_.reset();
 #endif
-        if(!impl_){impl_=std::make_unique<Impl>();impl_->Initialize(d,c,vd,vc,width,height,fps,selected);return nullptr;}
+        if(!impl_){
+            impl_=std::make_unique<Impl>();
+#if defined(LLCV_INTERPOLATION_RELEASE) && defined(LLCV_RIFE_OPTIONAL)
+            impl_->vfgLoadIntent=attemptIntent;
+            impl_->vfgLoadUnverified=initializingWithoutVerifiedRuntime;
+#endif
+            impl_->Initialize(d,c,vd,vc,width,height,fps,selected);
+            return nullptr;
+        }
         CudaContextScope current(impl_->cudaContext);Check(bool(current),"RIFE context activation");
         if(impl_->scale!=selected){
             impl_->history=false;status=Status::Pending;
             if(impl_->Idle())impl_->LoadModel(selected);
             return nullptr;
         }
-        return impl_->Submit(source,processor,owner,fps,arrival);
+        return impl_->Submit(source,processor,owner,fps,arrival,vfg120Multiplier,vfgAutoSlotUs);
     }catch(const std::exception& e){
 #ifdef LLCV_RIFE_OPTIONAL
         if(!*fallbackDetail.load()){
@@ -782,21 +1096,79 @@ ID3D11VideoProcessorInputView* Half::Submit(ID3D11Device* d,ID3D11DeviceContext*
 #endif
         fprintf(stderr,"[rife-live] fallback to original: %s\n",e.what());impl_.reset();failed_=true;failedScale_=selected;
 #ifdef LLCV_INTERPOLATION_RELEASE
-        failedVfgWithoutVerifiedRuntime_=initializingWithoutVerifiedRuntime;
-        status=failedVfgWithoutVerifiedRuntime_ && runtime::InProgress(runtimeStage) ? Status::Pending : Status::Failed;
+        failedVfg_={attemptIntent,initializingWithoutVerifiedRuntime};
+        status=initializingWithoutVerifiedRuntime && runtime::InProgress(runtimeStage) ? Status::Pending : Status::Failed;
 #else
         status=Status::Failed;
 #endif
         return nullptr;}
 }
-void Half::ScheduleOriginalSlot(int fps){
+#ifdef LLCV_RIFE_OPTIONAL
+void Half::DiscardVfgPair(){
+    if(impl_){impl_->history=false;impl_->vfgSecondTicket=0;}
+}
+void Half::WaitVfgAutoOriginal(int64_t target){
+    if(!impl_ || !impl_->vfg || target<=Now())return;
+    impl_->originalAt=target;
+    WaitOriginalSlot(120);
+}
+ID3D11VideoProcessorInputView* Half::TakeVfgSecondThird(ID3D11VideoProcessorEnumerator* owner){
+    if(!impl_||!impl_->vfgSecondTicket)return nullptr;
+    auto& live=*impl_;
+    const auto second=std::exchange(live.vfgSecondTicket,uint64_t{0});
+    if(!requested.load(std::memory_order_acquire)||selectedScale.load()!=live.scale||
+       intentChanges.load(std::memory_order_acquire)!=live.vfgThirdsIntent||live.ownerEnum.Get()!=owner)
+        return nullptr;
+    try{
+        // Do not block a second capture slot on inference. If the result
+        // was not already ready, use the current original instead.
+        if(Now()>=live.vfgSecondDeadline||!live.FenceReady(second)){
+            ++late;++modeLate[ScaleIndex(live.scale)];status=Status::Late;
+            return nullptr;
+        }
+        Hr(live.context->Wait(live.fence.Get(),second),"VFG second third acquire");
+        return live.vfgSecondView.Get();
+    }catch(const std::exception& e){
+        fprintf(stderr,"[vfg] second third: %s\n",e.what());status=Status::Failed;
+        return nullptr;
+    }
+}
+#endif
+void Half::ScheduleOriginalSlot(int fps,[[maybe_unused]] int64_t arrival){
 #ifdef LLCV_FLYHIGH_TEST
     if(flyHigh_&&fps>0)flyHigh_->originalAt=Now()+500000/fps;
 #endif
 #ifdef LLCV_RIFE_VULKAN
-    if(vulkanFast_&&fps>0)vulkanFast_->originalAt=Now()+500000/fps;
+    if(vulkanFast_&&fps>0){
+        const auto now=Now();
+        vulkanFast_->originalAt=vulkanTryCapturePacing
+            ?CaptureBoundedOriginalSlot(arrival,now,fps):now+500000/fps;
+    }
 #endif
-    if(impl_&&fps>0)impl_->originalAt=Now()+500000/fps;}
+    if(impl_&&fps>0){
+        const auto now=Now();
+        impl_->originalAt=now+500000/fps;
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
+        if(IsVfg(impl_->scale)){
+            if(vfgTryCapturePacing)impl_->originalAt=CaptureBoundedOriginalSlot(arrival,now,fps);
+            if(vfgPacingTrace_){
+                if(auto* r=vfgPacingTrace_->Find(arrival))r->originalTarget=impl_->originalAt;
+            }
+        }
+#endif
+    }
+}
+#ifdef LLCV_RIFE_VULKAN
+void Half::RecordPresent(int64_t arrival,bool interpolated,int64_t begin,int64_t end){
+    if(!vulkanFast_)return;
+    if(interpolated)++vulkanFast_->generatedPresented;
+    if(!begin||vulkanFast_->rows.empty())return;
+    auto& row=vulkanFast_->rows.back();
+    if(row.arrival!=arrival)return;
+    if(interpolated)row.generatedPresentEnd=end;
+    else {row.originalPresentBegin=begin;row.originalPresentEnd=end;}
+}
+#endif
 void Half::WaitOriginalSlot(int fps){
 #ifdef LLCV_FLYHIGH_TEST
     if(flyHigh_){flyHigh_->WaitOriginalSlot(fps);return;}

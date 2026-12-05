@@ -132,6 +132,7 @@ struct AppSettings {
     FullscreenVideoPosition fullscreenVideoPosition = FullscreenVideoPosition::Center;
     VideoPixelFormat pixelFormat = VideoPixelFormat::Auto;
     int videoFrameRate = 0;
+    bool detectGameFrameRate = false; // 60/120 Hz capture with VFG content-rate detection
     int rifeCaptureFrameRate = -1; // -1: inherit the original capture rate, 0: Auto
     // Explicit driver request; leave the normal frame-rate preference intact.
     bool capture40Fps = false;
@@ -161,6 +162,7 @@ struct AppSettings {
     int nisSharpnessPercent = 15; // 0..100; default 0.15. Display processing only.
     bool cmaaPreserve = false; // Retain the existing HIGH default for old profiles.
     bool showDiagnosticConsole = false;
+    bool showFpsBadge = false;
     bool skipStartupSettings = false;
     bool checkForUpdates = true;
     bool preventSleep = true;

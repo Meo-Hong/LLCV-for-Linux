@@ -5,7 +5,7 @@
 A low-latency Windows viewer for video and audio from HDMI capture devices.
 Use it to play console games without OBS, or listen in audio-only mode.
 
-**[Download](https://github.com/seria-aa/LowLatencyCaptureViewer/releases/latest)** · [User guide](docs/USAGE.md) · [Release notes](docs/release-notes-v2.4.0.md) · [한국어](README.md)
+**[Download](https://github.com/seria-aa/LowLatencyCaptureViewer/releases/latest)** · [User guide](docs/USAGE.md) · [Release notes](docs/release-notes-v2.5.1.md) · [한국어](README.md)
 
 <br>
 
@@ -17,26 +17,13 @@ Use it to play console games without OBS, or listen in audio-only mode.
 
 <br>
 
-## What's new in 2.4.0
+## What's new in 2.5.1
 
-**RIFE Vulkan** adds frame interpolation for FHD SDR input in low-latency output, without a separate download. Choose RIFE Vulkan or NVIDIA VFG in Frame interpolation settings. Interpolation is off by default, and existing VFG preferences are preserved.
+NVIDIA VFG **Auto-detect FPS** now works with uncompressed 60 Hz and 120 Hz SDR capture at 1080p, 1440p and 2160p. It interpolates 30→60 or 60→120 fps and plays originals when the cadence is uncertain.
 
-[Frame interpolation guide](docs/FRAME_INTERPOLATION.md)
+If the device rejects the 120 Hz video mode, LLCV tries 60 Hz at the same resolution. VSync skips expired original frames, and audio-only or temporary RIFE playback preserves the saved capture rate.
 
-## What's new in 2.3.2
-
-Choose a playback GPU under **Video → Display**. Automatic prefers a discrete GPU. On hybrid-GPU systems, you can select the compatible NVIDIA GPU for VFG without changing Windows settings.
-
-## What's new in 2.3.1
-
-VFG settings now survive F2 and app restarts. F7 remembers whether playback interpolation was on or off without clearing the VFG checkbox.
-
-## What's new in 2.3.0
-
-Optional **frame interpolation** for supported NVIDIA GPUs is off by default. The current release candidate does not bundle the runtimes or models.
-A compact **REC badge and timer** appears during recording. Windows Explorer shows the duration of normally completed MP4s.
-Start video-only if capture audio cannot connect. Press F1 to see all assigned shortcuts.
-[Full release notes](docs/release-notes-v2.3.0.md) · [Frame interpolation guide](docs/FRAME_INTERPOLATION.md)
+[2.5.1 release notes](docs/release-notes-v2.5.1.md) · [Previous releases](https://github.com/seria-aa/LowLatencyCaptureViewer/releases)
 
 <br>
 

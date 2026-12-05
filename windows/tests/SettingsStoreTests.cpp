@@ -61,6 +61,7 @@ void TestDefaults(const std::wstring& path) {
     const auto loaded = llcv::settings::LoadFromIni(path);
     Check(!loaded.settings.settingsLightTheme, "legacy and fresh profiles retain dark settings");
     Check(!loaded.settings.screenshotClipboard, "screenshot clipboard is opt-in");
+    Check(!loaded.settings.showFpsBadge, "FPS badge defaults off");
     Check(!loaded.settings.capture40Fps, "40fps is opt-in for fresh and legacy profiles");
     Check(!loaded.settings.allowUnlistedFps, "unlisted FPS is opt-in for fresh and legacy profiles");
     Check(loaded.settings.rifeCaptureFrameRate == -1, "older profiles inherit their compatible capture rate");
@@ -94,6 +95,14 @@ void TestDefaults(const std::wstring& path) {
           loaded.settings.mjpegMatrixOverride == llcv::video_color::MatrixOverride::Auto,
           "old and fresh profiles keep automatic SDR color interpretation");
     WritePrivateProfileStringW(L"General", L"CheckForUpdates", L"0", path.c_str());
+    Check(!llcv::settings::LoadFromIni(path).settings.showFpsBadge,
+          "legacy profile without FPS preference starts hidden");
+    for (bool visible : {true, false}) {
+        Check(llcv::settings::SaveFpsBadge(path, visible), "save FPS shortcut preference");
+        const auto reopened = llcv::settings::LoadFromIni(path).settings;
+        Check(reopened.showFpsBadge == visible && !reopened.checkForUpdates,
+              "FPS on and off survive reload without rewriting other preferences");
+    }
     Check(llcv::settings::LoadFromIni(path).settings.preventSleep,
           "legacy profile without the new key defaults to sleep prevention");
     DeleteFileW(path.c_str()); // Preserve the following new-profile test's precondition.
@@ -456,7 +465,7 @@ void TestCaptureFrameRatePersistence(const std::wstring& path) {
                 L"Video", L"FrameRate", item.text, path.c_str()),
                 "write legacy or damaged FPS fixture")) return;
         const auto loaded = LoadFromIni(path).settings;
-        Check(loaded.videoFrameRate == item.expected && loaded.allowUnlistedFps &&
+        Check(loaded.videoFrameRate == item.expected && !loaded.detectGameFrameRate && loaded.allowUnlistedFps &&
               !loaded.capture40Fps,
               "valid legacy FPS remains exact; invalid text does not affect other options");
     }
@@ -472,6 +481,35 @@ void TestCaptureFrameRatePersistence(const std::wstring& path) {
               LoadFromIni(path).settings.videoFrameRate == fps,
               "an explicit FPS selection saves plain decimal and survives reopening");
     }
+    auto autoGameRate=LoadFromIni(path).settings;
+    autoGameRate.videoFrameRate=120;
+    autoGameRate.detectGameFrameRate=true;
+    if(!CheckSaved(path,autoGameRate,"save game FPS selection"))return;
+    auto restored=LoadFromIni(path).settings;
+    Check(restored.videoFrameRate==120&&restored.detectGameFrameRate,
+        "game FPS selection survives reopening while legacy readers still see 120 fps");
+    restored.detectGameFrameRate=false;
+    if(!CheckSaved(path,restored,"switch to fixed 120 fps"))return;
+    restored=LoadFromIni(path).settings;
+    Check(restored.videoFrameRate==120&&!restored.detectGameFrameRate,
+        "fixed 120 fps remains distinct from game FPS detection");
+    restored.videoFrameRate=60;
+    restored.detectGameFrameRate=true;
+    if(!CheckSaved(path,restored,"save auto FPS with 60 fps capture"))return;
+    restored=LoadFromIni(path).settings;
+    Check(restored.videoFrameRate==60&&restored.detectGameFrameRate,
+        "60 Hz auto FPS survives reopening");
+    restored.detectGameFrameRate=false;
+    if(!CheckSaved(path,restored,"switch to fixed 60 fps"))return;
+    restored=LoadFromIni(path).settings;
+    Check(restored.videoFrameRate==60&&!restored.detectGameFrameRate,
+        "fixed 60 fps remains distinct from auto FPS");
+    if(!CheckWin32(WritePrivateProfileStringW(L"Video",L"FrameRate",L"30",path.c_str())&&
+        WritePrivateProfileStringW(L"Video",L"DetectGameFrameRate",L"1",path.c_str()),
+        "write incompatible game FPS fixture"))return;
+    restored=LoadFromIni(path).settings;
+    Check(restored.videoFrameRate==30&&!restored.detectGameFrameRate,
+        "a stray detection flag cannot change an explicit 30 fps request");
 }
 
 void TestRoundTrip(const std::wstring& path) {
@@ -528,6 +566,7 @@ void TestRoundTrip(const std::wstring& path) {
     saved.capture40Fps = true;
     saved.allowUnlistedFps = true;
     saved.showDiagnosticConsole = true;
+    saved.showFpsBadge = true;
     saved.skipStartupSettings = true;
     saved.checkForUpdates = false;
     saved.preventSleep = false;
@@ -547,6 +586,7 @@ void TestRoundTrip(const std::wstring& path) {
     Check(loaded.playbackGpuId == saved.playbackGpuId, "playback GPU preference round trip");
     Check(loaded.uiLanguage == saved.uiLanguage, "language round trip");
     Check(loaded.settingsLightTheme, "light settings theme round trip");
+    Check(loaded.showFpsBadge, "saving the settings dialog preserves FPS preference");
     Check(loaded.audioMode == saved.audioMode, "audio mode round trip");
     Check(loaded.wasapiBufferMs == saved.wasapiBufferMs,
           "audio buffer round trip");
@@ -905,6 +945,19 @@ int main(int argc, char** argv) {
         for (size_t i=1;i<static_cast<size_t>(llcv::shortcuts::Action::Mute);++i)
             Check(migrated[i]==llcv::shortcuts::Defaults[i],"mute migration preserves every other action");
         CheckSaved(path,settings,"restore defaults after mute migration");
+        constexpr auto fps=static_cast<size_t>(llcv::shortcuts::Action::FpsOverlay);
+        WritePrivateProfileStringW(L"Shortcuts",L"FpsOverlay",nullptr,path.c_str());
+        Check(llcv::settings::LoadFromIni(path).settings.shortcuts[fps]=='F',
+              "FPS overlay uses F when available in a legacy profile");
+        WritePrivateProfileStringW(L"Shortcuts",L"Help",L"70",path.c_str());
+        const auto occupied=llcv::settings::LoadFromIni(path).settings;
+        Check(occupied.shortcuts[0]=='F'&&occupied.shortcuts[fps]==0&&
+              llcv::shortcuts::Valid(occupied.shortcuts),
+              "FPS migration does not replace an existing F binding");
+        if(CheckSaved(path,occupied,"unassigned FPS key saved"))
+            Check(llcv::settings::LoadFromIni(path).settings.shortcuts==occupied.shortcuts,
+                  "unassigned FPS key persists");
+        CheckSaved(path,settings,"restore defaults after FPS migration");
     }
     {
         using namespace llcv::settings;

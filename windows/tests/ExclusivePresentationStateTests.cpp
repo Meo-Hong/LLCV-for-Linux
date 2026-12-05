@@ -22,6 +22,15 @@ int main() {
     using llcv::presentation::Mode;
     {
         using namespace llcv::presentation;
+        Check(VfgPresentationBlock(Mode::VSync,120,144,true,true)==VfgBlock::AutoDisplay &&
+              VfgPresentationBlock(Mode::VSync,120,119,true,true)==VfgBlock::None &&
+              VfgPresentationBlock(Mode::VSync,120,120,false,true)==VfgBlock::SyncUnavailable,
+              "VSync auto FPS requires its own 120 Hz admission clock");
+        for(auto mode:{Mode::AllowTearing,Mode::ExclusiveFullscreen,Mode::Compatibility})
+            for(unsigned hz:{0u,60u,119u,120u,144u,240u})for(int input:{119,120})
+                Check(VfgPresentationBlock(mode,input,hz,false,true)==
+                    (mode==Mode::Compatibility?VfgBlock::Compatibility:VfgBlock::None),
+                    "immediate auto FPS uses capture cadence, never VSync admission or legacy Blt");
         Check(VfgPresentationBlock(Mode::AllowTearing,60,0,false)==VfgBlock::None &&
               VfgPresentationBlock(Mode::ExclusiveFullscreen,60,0,false)==VfgBlock::None,
               "existing immediate and exclusive VFG paths need no waitable object");
@@ -51,6 +60,18 @@ int main() {
               "generated presentation cannot reuse its admission credit for the original");
         Check(SetEvent(signal)!=FALSE && admission.Wait(10)==S_OK && admission.Ready(),
               "next signal independently admits the original");
+        const VfgOriginalDeadline originalSlot{16'666};
+        Check(!VfgOriginalDeadline{}.Expired(100'000) &&
+              originalSlot.WaitMs(10'500)==6 &&
+              originalSlot.WaitMs(16'665)==0 && !originalSlot.Expired(16'665) &&
+              originalSlot.WaitMs(16'666)==0 && originalSlot.Expired(16'666),
+              "auto-native original waits stay inside the capture slot and expire at its boundary");
+        Check(originalSlot.Expired(24'000) && admission.Ready() && !admission.WaitHandle(),
+              "a readiness credit acquired before a render overrun can admit the next capture");
+        admission.Presented();
+        Check(SetEvent(signal)!=FALSE && originalSlot.Expired(24'000) && !admission.Ready() &&
+              admission.Poll()==S_OK,
+              "skipping a late original before polling leaves its readiness signal for the next capture");
         admission.Presented();
         VfgSecondSlotRecovery recovery;
         recovery.ObserveRequest(true, 1);

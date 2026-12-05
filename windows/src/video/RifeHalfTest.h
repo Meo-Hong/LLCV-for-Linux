@@ -11,6 +11,9 @@
 #include <string_view>
 #include "video/RifeHistoryPolicy.h"
 #include "video/VfgGpuProbe.h"
+#ifdef LLCV_INTERPOLATION_RELEASE
+#include "video/VfgRuntimeInstall.h"
+#endif
 namespace llcv::rife_test {
 inline constexpr int CheckCommand=2087;
 inline constexpr int ScaleCommand=2088;
@@ -81,37 +84,35 @@ constexpr const wchar_t* ScaleFile(Scale s,int){return s==Scale::Fast?L"rife-fas
 constexpr const wchar_t* ScaleLabel(Scale s){return s==Scale::ThreeQuarter?L"75%":s==Scale::Quarter?L"Quarter (25%)":L"Half (960×540)";}
 constexpr const wchar_t* ScaleFile(Scale s,int width){return s==Scale::ThreeQuarter?L"rife-75-fused.engine":s==Scale::Quarter?L"rife-quarter-fused.engine":width==2560?L"rife-half-960x540-fused.engine":L"rife-half-fused.engine";}
 #endif
-enum class Status { Off, Pending, Active, Late, Unsupported, Failed };
+enum class Status { Off, Pending, Active, Late, Unsupported, Failed, Busy };
 // Per-frame availability is not the user's ON/OFF selection. A dropped input,
 // missed deadline or renderer rebuild must not repeatedly announce ON/OFF.
 class NotificationTracker {
     bool enabled_=false,ready_=false,pending_=false;
-    unsigned misses_=0, recovered_=0;
+    unsigned recovered_=0;
     Scale scale_=Scale::Half;
+    uint64_t intent_=0;
     std::optional<Status> problem_;
 public:
-    std::optional<Status> Observe(bool enabled,Scale scale,Status frame){
+    constexpr std::optional<Status> Observe(bool enabled,Scale scale,Status frame,uint64_t intent){
         if(!enabled){const bool was=enabled_;*this={};return was?std::optional{Status::Off}:std::nullopt;}
-        if(!enabled_||scale_!=scale){*this={};enabled_=true;scale_=scale;}
+        if(!enabled_||scale_!=scale||intent_!=intent){*this={};enabled_=true;scale_=scale;intent_=intent;}
         if(frame==Status::Active){
-            misses_=0;
-            if(problem_ && ++recovered_<3) return std::nullopt;
-            if(!ready_||problem_){problem_.reset();ready_=true;return Status::Active;}
+            if(problem_){
+                // Recovery updates the live Tab status, but isn't a new request.
+                if(++recovered_>=3){problem_.reset();recovered_=0;ready_=true;}
+                return std::nullopt;
+            }
+            if(!ready_){ready_=true;return Status::Active;}
             return std::nullopt;
         }
         recovered_=0;
         if(frame==Status::Failed||frame==Status::Unsupported){
-            misses_=0;
             if(problem_!=frame){problem_=frame;return frame;}
             return std::nullopt;
         }
-        if(frame==Status::Late){
-            // A missed pair is counted in Tab immediately. Only interrupt playback
-            // with a warning after three misses without a generated frame.
-            if(misses_<3)++misses_;
-            if(misses_==3 && problem_!=frame){problem_=frame;return frame;}
-            return std::nullopt;
-        }
+        // Per-frame fallbacks belong in Tab, not over the game.
+        if(frame==Status::Late||frame==Status::Busy)return std::nullopt;
         if(!ready_&&!pending_&&!problem_){pending_=true;return Status::Pending;}
         return std::nullopt;
     }
@@ -120,10 +121,12 @@ constexpr const wchar_t* StateLabel(bool enabled,Status state,bool english=true)
     if(!english){
         if(!enabled)return L"꺼짐";
         return state==Status::Active?L"켜짐":state==Status::Late?L"기한 초과 · 원본":
+            state==Status::Busy?L"이전 작업 처리 중 · 원본":
             state==Status::Failed?L"오류 · 원본":state==Status::Unsupported?L"사용 불가":L"준비 중";
     }
     if(!enabled)return L"OFF";
     return state==Status::Active?L"ON":state==Status::Late?L"ON / late, original":
+        state==Status::Busy?L"ON / busy, original":
         state==Status::Failed?L"ON / error, original":state==Status::Unsupported?L"ON / unavailable":L"ON / preparing";
 }
 constexpr const wchar_t* FallbackLabel(const wchar_t* detail, bool english) {
@@ -242,6 +245,7 @@ inline Scale vulkanScale=Scale::Fast;
 inline bool vulkanHud=false; // --rife-vulkan-hud on: edge-history HUD protection
 inline bool vulkanHudChroma=false; // --rife-vulkan-hud chroma: add color edges
 inline bool vulkanTryRgbCopy=false; // isolated RGB24 performance comparison
+inline bool vulkanTryCapturePacing=false; // isolated original-frame timing comparison
 #ifdef LLCV_RIFE_VULKAN_BUNDLED
 inline bool useBundledInterpolation=false;
 #endif
@@ -249,13 +253,20 @@ inline bool VulkanSelected(){return !vulkanModelDirectory.empty()&&selectedScale
 #else
 constexpr bool VulkanSelected(){return false;}
 #endif
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
+// Explicit smoke-run diagnostics. In normal use the path remains empty.
+inline std::wstring vfgPacingTraceFile;
+inline bool vfgTryCapturePacing=false;
+enum class VfgInputTrial { Default, Fixed, Reuse };
+inline VfgInputTrial vfgInputTrial=VfgInputTrial::Default;
+#endif
 class Half {
     struct Impl;
     std::unique_ptr<Impl> impl_;
 #ifdef LLCV_RIFE_VULKAN
     struct VulkanFast;
     std::unique_ptr<VulkanFast> vulkanFast_;
-    bool vulkanFailed_=false;
+    std::optional<uint64_t> vulkanFailedIntent_;
 #endif
 #ifdef LLCV_FLYHIGH_TEST
     struct FlyHigh;
@@ -265,7 +276,11 @@ class Half {
     bool failed_=false;
     Scale failedScale_=Scale::Half;
 #ifdef LLCV_INTERPOLATION_RELEASE
-    bool failedVfgWithoutVerifiedRuntime_=false;
+    llcv::vfg_runtime::RendererFailure failedVfg_{};
+#endif
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
+    struct VfgPacingTrace;
+    std::unique_ptr<VfgPacingTrace> vfgPacingTrace_;
 #endif
 public:
     Half();~Half();
@@ -275,8 +290,22 @@ public:
     // on this immediate context before the next Submit (same graphics queue).
     ID3D11VideoProcessorInputView* Submit(ID3D11Device*,ID3D11DeviceContext*,
         ID3D11VideoDevice*,ID3D11VideoContext*,ID3D11VideoProcessor*,
-        ID3D11VideoProcessorEnumerator*,ID3D11Texture2D*,int width,int height,int fps,int64_t arrivalUs);
-    void ScheduleOriginalSlot(int fps);
+        ID3D11VideoProcessorEnumerator*,ID3D11Texture2D*,int width,int height,int fps,int64_t arrivalUs,
+        unsigned vfg120Multiplier = 0, int64_t vfgAutoSlotUs = 0);
+#ifdef LLCV_RIFE_OPTIONAL
+    void DiscardVfgPair();
+    void WaitVfgAutoOriginal(int64_t target);
+    ID3D11VideoProcessorInputView* TakeVfgSecondThird(ID3D11VideoProcessorEnumerator*);
+#endif
+    void ScheduleOriginalSlot(int fps,int64_t arrival);
     void WaitOriginalSlot(int fps);
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
+    void BeginVfgPacingSample(int64_t arrival,int width,int height,int fps) noexcept;
+    void RecordVfgPacingDecision(int64_t arrival);
+    void RecordVfgPacingPresent(int64_t arrival,bool interpolated,int64_t begin,int64_t end);
+#endif
+#ifdef LLCV_RIFE_VULKAN
+    void RecordPresent(int64_t arrival,bool interpolated,int64_t begin,int64_t end);
+#endif
 };
 }

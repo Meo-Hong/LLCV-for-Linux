@@ -5,7 +5,7 @@
 HDMI 캡처보드로 들어오는 영상과 소리를 재생하는 Windows용 저지연 뷰어입니다.
 OBS 없이 콘솔 게임 화면을 보거나, 오디오 전용 모드로 소리만 들을 수 있습니다.
 
-**[다운로드](https://github.com/seria-aa/LowLatencyCaptureViewer/releases/latest)** · [사용 가이드](docs/USAGE.ko.md) · [변경 내역](docs/release-notes-v2.4.0.md) · [English](README.en.md)
+**[다운로드](https://github.com/seria-aa/LowLatencyCaptureViewer/releases/latest)** · [사용 가이드](docs/USAGE.ko.md) · [변경 내역](docs/release-notes-v2.5.1.md) · [English](README.en.md)
 
 <br>
 
@@ -17,26 +17,13 @@ OBS 없이 콘솔 게임 화면을 보거나, 오디오 전용 모드로 소리�
 
 <br>
 
-## 2.4.0 업데이트
+## 2.5.1 업데이트
 
-**RIFE Vulkan 프레임 보간**을 추가했습니다. 저지연 출력에서 FHD SDR 입력에 사용할 수 있으며 별도 다운로드가 필요 없습니다. 프레임 보간 탭에서 RIFE Vulkan 또는 NVIDIA VFG를 선택할 수 있습니다. 보간은 기본적으로 꺼져 있고, 기존 VFG 설정은 유지됩니다.
+NVIDIA VFG의 **FPS 자동 인식**이 FHD·QHD·4K의 비압축 SDR 60Hz·120Hz 입력을 지원합니다. 30fps는 60fps로, 60fps는 120fps로 보간하며 일정한 패턴을 찾지 못하면 원본을 재생합니다.
 
-[프레임 보간 안내](docs/FRAME_INTERPOLATION.ko.md)
+120Hz 영상 연결이 거부되면 같은 해상도에서 60Hz 캡처를 다시 시도합니다. VSync에서 기한이 지난 원본은 건너뛰며, 오디오 전용이나 RIFE를 사용해도 기존 캡처 FPS 설정이 유지됩니다.
 
-## 2.3.2 업데이트
-
-설정의 **영상 → 화면 표시**에서 재생 그래픽카드를 직접 고를 수 있습니다. 자동은 외장 그래픽을 우선합니다. 내장·외장 그래픽을 함께 쓰는 PC에서도 Windows 설정을 바꾸지 않고 VFG 호환 GPU를 선택할 수 있습니다.
-
-## 2.3.1 업데이트
-
-F2로 설정을 열거나 앱을 다시 실행해도 VFG 사용 여부와 품질 설정을 기억합니다. F7로 끄거나 켠 상태도 사용 체크와 별도로 유지됩니다.
-
-## 2.3.0 업데이트
-
-캡처 영상에 **NVIDIA VFG 프레임 보간**을 선택해 사용할 수 있습니다. Ada·Blackwell은 기본 경로를, RTX 30(SM 8.6)은 지정 런타임에서 실험적 호환 경로를 사용합니다. 기본은 꺼짐이며, NVIDIA 실행 구성품과 모델은 동봉하지 않습니다.
-녹화 중에는 화면 구석에 **REC와 경과 시간**이 표시되고, 정상 저장한 MP4의 길이는 Windows 탐색기에 표시됩니다.
-캡처 오디오를 연결하지 못하면 영상만 시작할 수 있고, F1에서는 지정된 단축키 전체를 확인할 수 있습니다.
-[전체 변경 내역](docs/release-notes-v2.3.0.md) · [프레임 보간 안내](docs/FRAME_INTERPOLATION.ko.md)
+[2.5.1 변경 내역](docs/release-notes-v2.5.1.md) · [이전 릴리스 보기](https://github.com/seria-aa/LowLatencyCaptureViewer/releases)
 
 <br>
 
