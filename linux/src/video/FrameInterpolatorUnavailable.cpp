@@ -30,7 +30,9 @@ void FrameInterpolator::MarkOff() {
     status_ = InterpolationStatus::Off;
 }
 
-GLuint FrameInterpolator::Submit(GLuint, int, int, double, int64_t) {
+void FrameInterpolator::NotePresented() {}
+
+GLuint FrameInterpolator::Submit(GLuint, int, int, double, int64_t, uint64_t) {
     status_ = InterpolationStatus::Failed;
     detail_ = "this build has no frame interpolation";
     return 0;

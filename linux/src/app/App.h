@@ -127,6 +127,9 @@ private:
     void PollRecording();
     bool RecordingActive() const;
     void ToggleMute();
+    void ToggleDiagnostics();
+    void ToggleFpsBadge();
+    bool FpsBadgeVisible() const;
     void ToggleUpscaling();
     void ToggleInterpolation();
     bool UsesInterpolationCapture() const;
@@ -183,6 +186,7 @@ private:
     double interpolationFps_ = 0.0;
     std::string interpolationIssue_;
     bool immediateSwap_ = false;
+    uint64_t interpolationIntent_ = 0;
     bool interpolationCapture_ = false;
     bool interpolationCapture40_ = false;
     video::HdrOutput hdrOutput_;
@@ -228,6 +232,7 @@ private:
     bool fullscreen_ = false;
     bool focused_ = true;
     bool diagnosticsVisible_ = false;
+    uint32_t contentSession_ = 0;
     bool audioOsdVisible_ = false;
     bool helpVisible_ = false;
     bool menuVisible_ = false;

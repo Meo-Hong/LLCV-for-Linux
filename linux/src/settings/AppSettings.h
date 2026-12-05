@@ -60,6 +60,7 @@ struct AppSettings {
     HdrChromaLocation hdrChromaLocation = HdrChromaLocation::Auto;
     int sdrWhiteNits = 203;
     bool screenshotClipboard = false;
+    bool showFpsBadge = false;
 
     std::string captureAudioDevice;
     std::string audioOutputDevice;

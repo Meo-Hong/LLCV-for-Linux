@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-11-21 07:32+0900\n"
+"POT-Creation-Date: 2026-12-05 17:14+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -174,6 +174,15 @@ msgstr "Suave"
 #, c-format
 msgid "Input %.1f · Present %.1f"
 msgstr "Entrada %.1f · Presentación %.1f"
+
+#: src/app/App.cpp
+#, c-format
+msgid " · Changes ~%.1f"
+msgstr " · Cambios ~%.1f"
+
+#: src/app/App.cpp
+msgid " · Changes —"
+msgstr " · Cambios —"
 
 #: src/app/App.cpp
 #, c-format
@@ -766,7 +775,8 @@ msgstr "solo SDR"
 
 #: src/app/App.cpp
 msgid "restart playback (F2, then Start) to capture 1920 × 1080"
-msgstr "reinicia la reproducción (F2 y luego Iniciar) para capturar a 1920 × 1080"
+msgstr ""
+"reinicia la reproducción (F2 y luego Iniciar) para capturar a 1920 × 1080"
 
 #: src/app/App.cpp
 msgid "needs 1920 × 1080 at 24-60 fps"
@@ -783,11 +793,6 @@ msgstr "Interpolación RIFE · preparando"
 #: src/app/App.cpp
 msgid "RIFE frame interpolation ON · F7: off"
 msgstr "Interpolación RIFE ON · F7: desactivar"
-
-#: src/app/App.cpp
-msgid "RIFE frame interpolation · late, showing original frames"
-msgstr ""
-"Interpolación RIFE · con retraso, se muestran los fotogramas originales"
 
 #: src/app/App.cpp
 #, c-format
@@ -2020,6 +2025,10 @@ msgstr ""
 msgid "Keyboard shortcuts"
 msgstr "Atajos de teclado"
 
+#: src/ui/SettingsScreen.cpp
+msgid "Unassigned"
+msgstr "Sin asignar"
+
 #: src/ui/SettingsScreen.cpp src/ui/ViewerOverlay.cpp
 msgid " (video mode)"
 msgstr " (modo video)"
@@ -2042,6 +2051,14 @@ msgstr "Tecla reservada o no compatible. Prueba otra."
 #: src/ui/SettingsScreen.cpp
 msgid "Already assigned. Try another key."
 msgstr "Ya está asignada. Prueba otra tecla."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Press a key, optionally with Ctrl / Alt / Shift · Backspace clears it · "
+"click the key button again to cancel."
+msgstr ""
+"Presiona una tecla, opcionalmente con Ctrl / Alt / Shift · Backspace la "
+"quita · haz clic de nuevo en el botón de la tecla para cancelar."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -2287,6 +2304,10 @@ msgid "Live diagnostics"
 msgstr "Diagnóstico en tiempo real"
 
 #: src/ui/Shortcuts.h
+msgid "Show / hide FPS only"
+msgstr "Mostrar / ocultar solo FPS"
+
+#: src/ui/Shortcuts.h
 msgid "Leave fullscreen / exit"
 msgstr "Salir de pantalla completa / cerrar"
 
@@ -2480,6 +2501,10 @@ msgid "Immediate presentation"
 msgstr "Presentación inmediata"
 
 #: src/ui/ViewerOverlay.cpp
+msgid "FPS counter"
+msgstr "Contador de FPS"
+
+#: src/ui/ViewerOverlay.cpp
 #, c-format
 msgid "Volume up (now %d%%)"
 msgstr "Subir volumen (ahora %d%%)"
@@ -2583,6 +2608,10 @@ msgstr "controlador + predeterminado"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "predeterminado"
+
+#~ msgid "RIFE frame interpolation · late, showing original frames"
+#~ msgstr ""
+#~ "Interpolación RIFE · con retraso, se muestran los fotogramas originales"
 
 #~ msgid "CMAA2 → NIS bypass · SDR only"
 #~ msgstr "CMAA2 → NIS omitido · solo SDR"

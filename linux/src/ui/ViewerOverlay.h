@@ -40,7 +40,9 @@ struct AudioMeterState {
 
 void DrawDiagnostics(const std::vector<DiagnosticsLine>& lines, const input::Bindings& shortcuts, const FontSet& fonts,
                      float scale);
-void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position, float alpha, float scale);
+void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position, float alpha, float scale,
+                   float topLeftBottom = 0.0f);
+float DrawFpsBadge(double fps, const FontSet& fonts, float scale);
 void DrawToast(const std::string& text, bool error, float alpha, float scale);
 void DrawCenterNotice(const std::string& title, const std::string& detail, const FontSet& fonts, float scale);
 bool DrawAudioOsd(AudioMeterState& state, const input::Bindings& shortcuts, const FontSet& fonts, float scale);
@@ -65,6 +67,7 @@ enum class MenuCommand {
     PresentImmediate,
     PresentVSync,
     Diagnostics,
+    FpsBadge,
     AudioOsd,
     VolumeUp,
     VolumeDown,
@@ -92,6 +95,7 @@ struct MenuState {
     bool interpolationAvailable = false;
     bool vsync = false;
     bool diagnostics = false;
+    bool fpsBadge = false;
     bool audioOsd = false;
     bool backgroundMute = false;
     bool playbackMuted = false;

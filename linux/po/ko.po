@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-11-21 07:32+0900\n"
+"POT-Creation-Date: 2026-12-05 17:14+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -167,6 +167,15 @@ msgstr "부드럽게"
 #, c-format
 msgid "Input %.1f · Present %.1f"
 msgstr "입력 %.1f · 표시 %.1f"
+
+#: src/app/App.cpp
+#, c-format
+msgid " · Changes ~%.1f"
+msgstr " · 화면 변화 약 %.1f"
+
+#: src/app/App.cpp
+msgid " · Changes —"
+msgstr " · 화면 변화 —"
 
 #: src/app/App.cpp
 #, c-format
@@ -760,10 +769,6 @@ msgstr "RIFE 프레임 보간 · 준비 중"
 #: src/app/App.cpp
 msgid "RIFE frame interpolation ON · F7: off"
 msgstr "RIFE 프레임 보간 ON · F7: 끄기"
-
-#: src/app/App.cpp
-msgid "RIFE frame interpolation · late, showing original frames"
-msgstr "RIFE 프레임 보간 · 기한 초과, 원본 프레임 표시"
 
 #: src/app/App.cpp
 #, c-format
@@ -1941,6 +1946,10 @@ msgstr ""
 msgid "Keyboard shortcuts"
 msgstr "단축키"
 
+#: src/ui/SettingsScreen.cpp
+msgid "Unassigned"
+msgstr "미지정"
+
 #: src/ui/SettingsScreen.cpp src/ui/ViewerOverlay.cpp
 msgid " (video mode)"
 msgstr " (영상 모드)"
@@ -1961,6 +1970,14 @@ msgstr "예약되었거나 지원하지 않는 키입니다. 다른 키를 입�
 #: src/ui/SettingsScreen.cpp
 msgid "Already assigned. Try another key."
 msgstr "이미 사용 중인 키입니다. 다른 키를 입력하세요."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Press a key, optionally with Ctrl / Alt / Shift · Backspace clears it · "
+"click the key button again to cancel."
+msgstr ""
+"키 입력 (Ctrl / Alt / Shift 조합 가능) · Backspace로 배정 해제 · 취소하려면 "
+"키 버튼을 다시 누르세요."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -2192,6 +2209,10 @@ msgid "Live diagnostics"
 msgstr "실시간 진단"
 
 #: src/ui/Shortcuts.h
+msgid "Show / hide FPS only"
+msgstr "FPS만 표시 / 숨기기"
+
+#: src/ui/Shortcuts.h
 msgid "Leave fullscreen / exit"
 msgstr "전체화면 해제 / 종료"
 
@@ -2382,6 +2403,10 @@ msgid "Immediate presentation"
 msgstr "저지연 표시"
 
 #: src/ui/ViewerOverlay.cpp
+msgid "FPS counter"
+msgstr "FPS 표시"
+
+#: src/ui/ViewerOverlay.cpp
 #, c-format
 msgid "Volume up (now %d%%)"
 msgstr "음량 올리기 (현재 %d%%)"
@@ -2485,6 +2510,9 @@ msgstr "드라이버 + 기본값"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "기본값"
+
+#~ msgid "RIFE frame interpolation · late, showing original frames"
+#~ msgstr "RIFE 프레임 보간 · 기한 초과, 원본 프레임 표시"
 
 #~ msgid "CMAA2 → NIS bypass · SDR only"
 #~ msgstr "CMAA2 → NIS 적용 제외 · SDR 전용"

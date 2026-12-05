@@ -170,6 +170,10 @@ input::Bindings ReadShortcuts(const Values& values) {
             missing.push_back(static_cast<input::Action>(i));
             continue;
         }
+        if (it->second.empty() && input::MayUnassign(static_cast<input::Action>(i))) {
+            bindings[i] = 0;
+            continue;
+        }
         const auto binding = input::Parse(it->second);
         if (!binding) return input::kDefaultBindings;
         bindings[i] = *binding;
@@ -232,6 +236,7 @@ AppSettings LoadSettings(const std::filesystem::path& path) {
     s.hdrChromaLocation = ReadEnum(v, "Video.HdrChroma", kHdrChroma, s.hdrChromaLocation);
     s.sdrWhiteNits = ReadOption(v, "Video.SdrWhiteNits", s.sdrWhiteNits, kSdrWhiteOptions);
     s.screenshotClipboard = ReadBool(v, "Video.ScreenshotClipboard", s.screenshotClipboard);
+    s.showFpsBadge = ReadBool(v, "Video.ShowFpsBadge", s.showFpsBadge);
 
     s.captureAudioDevice = ReadString(v, "Audio.CaptureDevice");
     s.audioOutputDevice = ReadString(v, "Audio.OutputDevice");
@@ -324,7 +329,8 @@ bool SaveSettings(const std::filesystem::path& path, const AppSettings& s) {
              << "HdrOutput=" << EnumText(s.hdrOutput, kHdrOutput) << "\n"
              << "HdrChroma=" << EnumText(s.hdrChromaLocation, kHdrChroma) << "\n"
              << "SdrWhiteNits=" << s.sdrWhiteNits << "\n"
-             << "ScreenshotClipboard=" << Bool(s.screenshotClipboard) << "\n\n"
+             << "ScreenshotClipboard=" << Bool(s.screenshotClipboard) << "\n"
+             << "ShowFpsBadge=" << Bool(s.showFpsBadge) << "\n\n"
              << "[Audio]\n"
              << "CaptureDevice=" << s.captureAudioDevice << "\n"
              << "OutputDevice=" << s.audioOutputDevice << "\n"

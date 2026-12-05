@@ -1,11 +1,13 @@
 #pragma once
 
 #include "video/GlApi.h"
+#include "video/rife/RifeGraph.h"
 
 #include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
+#include <stop_token>
 #include <string>
 
 namespace llcv::rife_vulkan {
@@ -29,7 +31,7 @@ struct HudStats {
 class Backend {
 public:
     static std::unique_ptr<Backend> Prepare(const GlDevice& gl, const std::filesystem::path& models, bool hud,
-                                            bool chroma);
+                                            bool chroma, std::stop_token stop);
     ~Backend();
     Backend(const Backend&) = delete;
     Backend& operator=(const Backend&) = delete;
@@ -38,10 +40,11 @@ public:
     GLuint InputTexture() const;
     GLuint OutputTexture() const;
     bool Free();
-    void Enqueue(int64_t arrivalUs);
+    void Enqueue(int64_t arrivalUs, JobKind kind, int64_t deadlineUs);
     bool WaitUntil(int64_t deadlineUs);
     void AcquireOutput();
     bool TakeGpuMs(double& ms);
+    uint64_t ExpiredBeforeGraph() const;
     bool Hud(HudStats& stats);
     const std::string& DeviceName() const;
 

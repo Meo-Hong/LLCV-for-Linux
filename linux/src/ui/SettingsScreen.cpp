@@ -1202,6 +1202,11 @@ void SettingsScreen::CancelShortcutCapture() {
 bool SettingsScreen::CaptureShortcut(AppSettings& settings, input::Binding binding) {
     if (editingShortcut_ < 0) return false;
     const size_t index = static_cast<size_t>(editingShortcut_);
+    if (binding == SDL_SCANCODE_BACKSPACE && input::MayUnassign(static_cast<input::Action>(index))) {
+        settings.shortcuts[index] = 0;
+        CancelShortcutCapture();
+        return true;
+    }
     if (!input::IsValid(binding)) {
         shortcutNotice_ = ShortcutNotice::Reserved;
         return false;
@@ -1227,8 +1232,10 @@ void SettingsScreen::DrawShortcuts(AppSettings& s) {
 
     const ImGuiStyle& style = ImGui::GetStyle();
     float keyWidth = 80.0f * g_scale;
+    const char* unassigned = T("Unassigned");
     for (const input::Binding binding : s.shortcuts) {
-        keyWidth = std::max(keyWidth, ImGui::CalcTextSize(input::Label(binding).c_str()).x + style.FramePadding.x * 2.0f +
+        const std::string label = binding ? input::Label(binding) : std::string(unassigned);
+        keyWidth = std::max(keyWidth, ImGui::CalcTextSize(label.c_str()).x + style.FramePadding.x * 2.0f +
                                           8.0f * g_scale);
     }
 
@@ -1245,7 +1252,8 @@ void SettingsScreen::DrawShortcuts(AppSettings& s) {
             ImGui::PushStyleColor(ImGuiCol_ButtonActive, palette.primaryPressed);
             ImGui::PushStyleColor(ImGuiCol_Text, palette.onAccent);
         }
-        const std::string label = editing ? std::string("…") : input::Label(s.shortcuts[static_cast<size_t>(index)]);
+        const input::Binding binding = s.shortcuts[static_cast<size_t>(index)];
+        const std::string label = editing ? std::string("…") : binding ? input::Label(binding) : std::string(unassigned);
         const float width = std::min(keyWidth, ImGui::GetContentRegionAvail().x);
         if (ImGui::Button((label + "###key").c_str(), ImVec2(width, 0.0f))) {
             if (editing) {
@@ -1278,6 +1286,10 @@ void SettingsScreen::DrawShortcuts(AppSettings& s) {
              palette.warning);
     } else if (shortcutNotice_ == ShortcutNotice::Duplicate) {
         Note(T("Already assigned. Try another key."), palette.warning);
+    } else if (input::MayUnassign(static_cast<input::Action>(editingShortcut_))) {
+        Note(T("Press a key, optionally with Ctrl / Alt / Shift · Backspace clears it · click the key button again "
+               "to cancel."),
+             palette.accent);
     } else {
         Note(T("Press a key, optionally with Ctrl / Alt / Shift · click the key button again to cancel."),
              palette.accent);

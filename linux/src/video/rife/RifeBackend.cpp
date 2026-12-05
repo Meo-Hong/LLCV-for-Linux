@@ -10,6 +10,7 @@
 #include <vulkan/vulkan.h>
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -54,6 +55,7 @@ struct GlInterop {
     PFNGLGETUNSIGNEDBYTEI_VEXTPROC GetUnsignedBytei = nullptr;
     PFNGLCOPYIMAGESUBDATAPROC CopyImageSubData = nullptr;
     void (*Flush)() = nullptr;
+    void (*Finish)() = nullptr;
     void (*GetIntegerv)(GLenum, GLint*) = nullptr;
     PFNGLGETSTRINGIPROC GetStringi = nullptr;
 };
@@ -109,7 +111,8 @@ bool LoadInterop(GlInterop& g, std::string& reason) {
                        Bind(g.WaitSemaphore, "glWaitSemaphoreEXT") &&
                        Bind(g.GetUnsignedBytev, "glGetUnsignedBytevEXT") &&
                        Bind(g.GetUnsignedBytei, "glGetUnsignedBytei_vEXT") &&
-                       Bind(g.CopyImageSubData, "glCopyImageSubData") && Bind(g.Flush, "glFlush");
+                       Bind(g.CopyImageSubData, "glCopyImageSubData") && Bind(g.Flush, "glFlush") &&
+                       Bind(g.Finish, "glFinish");
     if (!bound) reason = "OpenGL interop entry points missing";
     return bound;
 }
@@ -544,6 +547,7 @@ struct Backend::Impl {
     VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer before = VK_NULL_HANDLE;
     VkCommandBuffer after = VK_NULL_HANDLE;
+    VkCommandBuffer releaseInput = VK_NULL_HANDLE;
     std::string name;
     NativeGraph native{};
     VkDescriptorSet bound = VK_NULL_HANDLE;
@@ -576,6 +580,15 @@ struct Backend::Impl {
     bool queued = false;
     bool finished = false;
     int64_t queuedArrival = 0;
+    JobKind queuedKind = JobKind::Generate;
+    int64_t queuedDeadline = 0;
+    uint64_t queuedSerial = 0;
+    JobKind jobKind = JobKind::Generate;
+    int64_t jobDeadline = 0;
+    uint64_t jobSerial = 0;
+    uint64_t serial = 0;
+    std::atomic<uint64_t> generatingSerial{0};
+    std::atomic<uint64_t> expiredBeforeGraph{0};
     double lastGpuMs = -1;
     std::exception_ptr error;
     std::thread worker;
@@ -719,15 +732,13 @@ struct Backend::Impl {
         const VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO, nullptr,
                                              VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT};
         Check(start(before, &begin), "record input pack");
-        const VkImageMemoryBarrier acquire[]{
-            {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, 0, VK_ACCESS_SHADER_READ_BIT, VK_IMAGE_LAYOUT_GENERAL,
-             VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_EXTERNAL, native.computeFamily, images[0], kColor},
-            {VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, 0, VK_ACCESS_SHADER_WRITE_BIT, VK_IMAGE_LAYOUT_GENERAL,
-             VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_EXTERNAL, native.computeFamily, images[1], kColor}};
+        const VkImageMemoryBarrier acquire{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, nullptr, 0, VK_ACCESS_SHADER_READ_BIT,
+                                           VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_GENERAL, VK_QUEUE_FAMILY_EXTERNAL,
+                                           native.computeFamily, images[0], kColor};
         const VkMemoryBarrier history{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_MEMORY_WRITE_BIT,
                                       VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
         barrier(before, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &history, 0,
-                nullptr, 2, acquire);
+                nullptr, 1, &acquire);
         bindPipeline(before, VK_PIPELINE_BIND_POINT_COMPUTE, pack);
         bindSets(before, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, 1, &bound, 0, nullptr);
         steps[6] = 0;
@@ -742,18 +753,23 @@ struct Backend::Impl {
             } step{parity, reset ? 1 : 0, reset ? 0.f : static_cast<float>(static_cast<double>(arrival - lastArrival) / 1e6),
                    8, 0};
             lastArrival = arrival;
-            const VkMemoryBarrier between{
-                VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
-                VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT |
-                    VK_ACCESS_TRANSFER_WRITE_BIT};
+            const VkMemoryBarrier toFill{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
+                                         VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                                         VK_ACCESS_TRANSFER_WRITE_BIT};
+            const VkMemoryBarrier toCompute{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
+                                            VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                                            VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
+            const VkMemoryBarrier toReaders{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr,
+                                            VK_ACCESS_SHADER_WRITE_BIT | VK_ACCESS_TRANSFER_WRITE_BIT,
+                                            VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_SHADER_READ_BIT};
             const auto hudBuffer = reinterpret_cast<VkBuffer>(native.hud.handle);
             const VkDeviceSize countOffset = native.hud.offset + static_cast<VkDeviceSize>(29 * kHudPlane + 4) * 4;
-            barrier(before, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &between, 0,
+            barrier(before, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 1, &toFill, 0,
                     nullptr, 0, nullptr);
             D<PFN_vkCmdFillBuffer>("vkCmdFillBuffer")(before, hudBuffer, countOffset, 16, 0);
             for (int stage = 0; stage < kHudStages; ++stage) {
                 barrier(before, VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &between, 0, nullptr, 0, nullptr);
+                        VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &toCompute, 0, nullptr, 0, nullptr);
                 bindPipeline(before, VK_PIPELINE_BIND_POINT_COMPUTE, detector[stage]);
                 push(before, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(step), &step);
                 if (stage == 2) {
@@ -762,11 +778,21 @@ struct Backend::Impl {
                     dispatch(before, (kHudWidth + 15) / 16, (kHudHeight + 7) / 8, 1);
                 }
             }
-            barrier(before, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
-                    VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &between, 0, nullptr,
-                    0, nullptr);
+            constexpr auto computeAndTransfer = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT;
+            barrier(before, computeAndTransfer, computeAndTransfer, 0, 1, &toReaders, 0, nullptr, 0, nullptr);
             const VkBufferCopy copy{countOffset, 0, 16};
             D<PFN_vkCmdCopyBuffer>("vkCmdCopyBuffer")(before, hudBuffer, readback, 1, &copy);
+            const VkBufferMemoryBarrier toHost{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER,
+                                               nullptr,
+                                               VK_ACCESS_TRANSFER_WRITE_BIT,
+                                               VK_ACCESS_HOST_READ_BIT,
+                                               VK_QUEUE_FAMILY_IGNORED,
+                                               VK_QUEUE_FAMILY_IGNORED,
+                                               readback,
+                                               0,
+                                               VK_WHOLE_SIZE};
+            barrier(before, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &toHost, 0,
+                    nullptr);
             parity = 1 - parity;
         }
         Check(end(before), "finish input pack");
@@ -830,12 +856,13 @@ struct Backend::Impl {
         Check(D<PFN_vkCreateCommandPool>("vkCreateCommandPool")(device, &commandPool, nullptr, &pool),
               "bridge command pool");
         const VkCommandBufferAllocateInfo commandInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO, nullptr, pool,
-                                                      VK_COMMAND_BUFFER_LEVEL_PRIMARY, 2};
-        VkCommandBuffer cmds[2]{};
+                                                      VK_COMMAND_BUFFER_LEVEL_PRIMARY, 3};
+        VkCommandBuffer cmds[3]{};
         Check(D<PFN_vkAllocateCommandBuffers>("vkAllocateCommandBuffers")(device, &commandInfo, cmds),
               "bridge commands");
         before = cmds[0];
         after = cmds[1];
+        releaseInput = cmds[2];
         const VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
         const auto start = D<PFN_vkBeginCommandBuffer>("vkBeginCommandBuffer");
         const auto end = D<PFN_vkEndCommandBuffer>("vkEndCommandBuffer");
@@ -850,8 +877,18 @@ struct Backend::Impl {
         Check(start(after, &begin), "record output unpack");
         const VkMemoryBarrier produced{VK_STRUCTURE_TYPE_MEMORY_BARRIER, nullptr, VK_ACCESS_SHADER_WRITE_BIT,
                                        VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT};
+        const VkImageMemoryBarrier acquireOutput{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+                                                 nullptr,
+                                                 0,
+                                                 VK_ACCESS_SHADER_WRITE_BIT,
+                                                 VK_IMAGE_LAYOUT_GENERAL,
+                                                 VK_IMAGE_LAYOUT_GENERAL,
+                                                 VK_QUEUE_FAMILY_EXTERNAL,
+                                                 native.computeFamily,
+                                                 images[1],
+                                                 kColor};
         barrier(after, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 1, &produced, 0,
-                nullptr, 0, nullptr);
+                nullptr, 1, &acquireOutput);
         bindPipeline(after, VK_PIPELINE_BIND_POINT_COMPUTE, unpack);
         bindSets(after, VK_PIPELINE_BIND_POINT_COMPUTE, pipelineLayout, 0, 1, &bound, 0, nullptr);
         push(after, pipelineLayout, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(steps), steps);
@@ -864,6 +901,10 @@ struct Backend::Impl {
         barrier(after, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0, nullptr, 0,
                 nullptr, 2, release);
         Check(end(after), "finish output unpack");
+        Check(start(releaseInput, &begin), "record history-only input release");
+        barrier(releaseInput, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, 0, 0,
+                nullptr, 0, nullptr, 1, release);
+        Check(end(releaseInput), "finish history-only input release");
     }
 
     static int Submit(void* cookie, uintptr_t call, void* queue, uint32_t count, const void* infos, uintptr_t fence) {
@@ -873,12 +914,19 @@ struct Backend::Impl {
             main.commandBufferCount != 1) {
             return VK_ERROR_INITIALIZATION_FAILED;
         }
-        const VkCommandBuffer commands[]{self.before, main.pCommandBuffers[0], self.after};
+        const VkCommandBuffer commands[]{self.before, main.pCommandBuffers[0],
+                                         self.jobKind == JobKind::HistoryOnly ? self.releaseInput : self.after};
         constexpr VkPipelineStageFlags stage = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
         const VkSubmitInfo submit{VK_STRUCTURE_TYPE_SUBMIT_INFO, nullptr, 1, &self.ready, &stage, 3, commands, 1,
                                   &self.done};
         return reinterpret_cast<PFN_vkQueueSubmit>(call)(static_cast<VkQueue>(queue), 1, &submit,
                                                          reinterpret_cast<VkFence>(fence));
+    }
+
+    static int Wait(void*, uintptr_t call, void* device, uint32_t count, const void* fences, uint32_t all,
+                    uint64_t timeout) {
+        return reinterpret_cast<PFN_vkWaitForFences>(call)(static_cast<VkDevice>(device), count,
+                                                          static_cast<const VkFence*>(fences), all, timeout);
     }
 
     void Work() {
@@ -888,11 +936,19 @@ struct Backend::Impl {
                 changed.wait(lk, [&] { return queued || stop; });
                 if (!queued) return;
                 jobArrival = queuedArrival;
+                jobKind = queuedKind;
+                jobDeadline = queuedDeadline;
+                jobSerial = queuedSerial;
                 queued = false;
             }
             try {
                 RecordBefore(jobArrival);
-                const double gpu = graph->Execute(&Impl::Submit, this);
+                if (jobKind == JobKind::Generate && jobDeadline && NowUs() >= jobDeadline) {
+                    jobKind = JobKind::HistoryOnly;
+                    expiredBeforeGraph.fetch_add(1, std::memory_order_relaxed);
+                }
+                if (jobKind == JobKind::Generate) generatingSerial.store(jobSerial, std::memory_order_release);
+                const double gpu = graph->Execute(jobKind, &Impl::Submit, &Impl::Wait, this);
                 std::lock_guard lk(lock);
                 if (hud && readbackData) {
                     const auto merged = readbackData[1];
@@ -936,7 +992,10 @@ struct Backend::Impl {
             changed.notify_one();
             worker.join();
         }
-        if (attached) ReleaseGl();
+        if (attached) {
+            ReleaseGl();
+            glApi.Finish();
+        }
         for (int& fd : memoryFd) {
             if (fd >= 0) close(fd);
             fd = -1;
@@ -976,11 +1035,14 @@ Backend::Backend() : impl_(std::make_unique<Impl>()) {}
 Backend::~Backend() = default;
 
 std::unique_ptr<Backend> Backend::Prepare(const GlDevice& gl, const std::filesystem::path& models, bool hud,
-                                          bool chroma) {
+                                          bool chroma, std::stop_token stop) {
+    const auto checkpoint = [&] { Require(!stop.stop_requested(), "Vulkan RIFE initialization cancelled"); };
+    checkpoint();
     std::unique_ptr<Backend> backend(new Backend());
     auto& s = *backend->impl_;
     Sharing sharing{s.loader, gl};
-    s.graph = CreateFastGraph(&Sharing::Match, &Sharing::Extend, &sharing, models, Preset::Fast, hud, chroma);
+    s.graph =
+        CreateFastGraph(&Sharing::Match, &Sharing::Extend, &sharing, models, Preset::Fast, hud, chroma, stop);
     const auto native = s.graph->Native();
     s.native = native;
     s.hud = native.hud.handle != 0;
@@ -996,8 +1058,11 @@ std::unique_ptr<Backend> Backend::Prepare(const GlDevice& gl, const std::filesys
     s.CreateShared(1);
     s.CreateSemaphore(s.ready, s.readyFd);
     s.CreateSemaphore(s.done, s.doneFd);
+    checkpoint();
     s.Build();
+    checkpoint();
     s.graph->Record();
+    checkpoint();
     return backend;
 }
 
@@ -1045,7 +1110,7 @@ bool Backend::Free() {
     return !impl_->busy;
 }
 
-void Backend::Enqueue(int64_t arrivalUs) {
+void Backend::Enqueue(int64_t arrivalUs, JobKind kind, int64_t deadlineUs) {
     auto& s = *impl_;
     const GLenum layouts[] = {GL_LAYOUT_GENERAL_EXT, GL_LAYOUT_GENERAL_EXT};
     if (s.outputPending) {
@@ -1060,6 +1125,9 @@ void Backend::Enqueue(int64_t arrivalUs) {
         Require(!s.busy, "a second Vulkan job cannot be queued");
         s.queued = s.busy = true;
         s.queuedArrival = arrivalUs;
+        s.queuedKind = kind;
+        s.queuedDeadline = deadlineUs;
+        s.queuedSerial = ++s.serial;
     }
     s.outputPending = true;
     s.changed.notify_one();
@@ -1071,7 +1139,7 @@ bool Backend::WaitUntil(int64_t deadlineUs) {
     const auto deadline = std::chrono::steady_clock::time_point(std::chrono::microseconds(deadlineUs));
     s.completed.wait_until(lk, deadline, [&] { return !s.busy; });
     if (s.error) std::rethrow_exception(s.error);
-    return !s.busy && NowUs() <= deadlineUs;
+    return !s.busy && s.generatingSerial.load(std::memory_order_acquire) == s.serial && NowUs() <= deadlineUs;
 }
 
 void Backend::AcquireOutput() {
@@ -1088,6 +1156,10 @@ bool Backend::TakeGpuMs(double& ms) {
     impl_->finished = false;
     ms = impl_->lastGpuMs;
     return true;
+}
+
+uint64_t Backend::ExpiredBeforeGraph() const {
+    return impl_->expiredBeforeGraph.load(std::memory_order_relaxed);
 }
 
 bool Backend::Hud(HudStats& stats) {

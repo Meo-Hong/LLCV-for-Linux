@@ -4,7 +4,7 @@ namespace llcv::input {
 namespace {
 
 constexpr std::string_view kDefaultLabels[kActionCount] = {"F1", "F2",  "F3", "F5", "F11", "F12",
-                                                                "Tab", "Esc", "F9", "M",  "F6", "F7"};
+                                                                "Tab", "Esc", "F9", "M",  "F6", "F7", "F"};
 
 bool IsAsciiAlnum(char value) {
     const unsigned char c = static_cast<unsigned char>(value);
@@ -99,6 +99,7 @@ Binding FromKeyEvent(const SDL_KeyboardEvent& key) {
 }
 
 std::optional<Action> FindAction(const Bindings& bindings, Binding binding) {
+    if (binding == 0) return std::nullopt;
     for (size_t i = 0; i < kActionCount; ++i) {
         if (bindings[i] == binding) return static_cast<Action>(i);
     }
@@ -126,6 +127,7 @@ bool IsValid(Binding binding) {
 
 bool IsValid(const Bindings& bindings) {
     for (size_t i = 0; i < kActionCount; ++i) {
+        if (bindings[i] == 0 && MayUnassign(static_cast<Action>(i))) continue;
         if (!IsValid(bindings[i])) return false;
         for (size_t j = 0; j < i; ++j) {
             if (bindings[i] == bindings[j]) return false;
@@ -135,6 +137,7 @@ bool IsValid(const Bindings& bindings) {
 }
 
 std::string Label(Binding binding) {
+    if (binding == 0) return {};
     std::string label;
     if (binding & kCtrl) label += "Ctrl+";
     if (binding & kAlt) label += "Alt+";
@@ -193,6 +196,10 @@ void AssignFreeDefault(Bindings& bindings, Action action) {
     const Binding preferred = kDefaultBindings[index];
     if (IsUnused(bindings, index, preferred)) {
         bindings[index] = preferred;
+        return;
+    }
+    if (MayUnassign(action)) {
+        bindings[index] = 0;
         return;
     }
     const int first = action == Action::Recording ? SDL_SCANCODE_F9 : SDL_SCANCODE_F1;

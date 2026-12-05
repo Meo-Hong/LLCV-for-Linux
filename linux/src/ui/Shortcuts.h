@@ -19,6 +19,7 @@ inline constexpr Shortcut kShortcuts[] = {
     {input::Action::Fullscreen, N_("Fullscreen (Alt+Enter)"), false},
     {input::Action::Screenshot, N_("Save screenshot"), true},
     {input::Action::Diagnostics, N_("Live diagnostics"), false},
+    {input::Action::FpsOverlay, N_("Show / hide FPS only"), true},
     {input::Action::Exit, N_("Leave fullscreen / exit"), false},
     {input::Action::Recording, N_("Start / stop recording"), true},
     {input::Action::Mute, N_("Toggle playback mute"), false},

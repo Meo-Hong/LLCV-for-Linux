@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-11-21 07:32+0900\n"
+"POT-Creation-Date: 2026-12-05 17:14+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -170,6 +170,15 @@ msgstr "なめらか"
 #, c-format
 msgid "Input %.1f · Present %.1f"
 msgstr "入力 %.1f · 表示 %.1f"
+
+#: src/app/App.cpp
+#, c-format
+msgid " · Changes ~%.1f"
+msgstr " · 画面の変化 約%.1f"
+
+#: src/app/App.cpp
+msgid " · Changes —"
+msgstr " · 画面の変化 —"
 
 #: src/app/App.cpp
 #, c-format
@@ -768,10 +777,6 @@ msgstr "RIFEフレーム補間 · 準備中"
 #: src/app/App.cpp
 msgid "RIFE frame interpolation ON · F7: off"
 msgstr "RIFEフレーム補間 ON · F7：オフ"
-
-#: src/app/App.cpp
-msgid "RIFE frame interpolation · late, showing original frames"
-msgstr "RIFEフレーム補間 · 間に合わないため元のフレームを表示"
 
 #: src/app/App.cpp
 #, c-format
@@ -1975,6 +1980,10 @@ msgstr ""
 msgid "Keyboard shortcuts"
 msgstr "キーボードショートカット"
 
+#: src/ui/SettingsScreen.cpp
+msgid "Unassigned"
+msgstr "未割り当て"
+
 #: src/ui/SettingsScreen.cpp src/ui/ViewerOverlay.cpp
 msgid " (video mode)"
 msgstr "（映像モード）"
@@ -1997,6 +2006,15 @@ msgstr ""
 #: src/ui/SettingsScreen.cpp
 msgid "Already assigned. Try another key."
 msgstr "すでに割り当てられているキーです。別のキーを押してください。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Press a key, optionally with Ctrl / Alt / Shift · Backspace clears it · "
+"click the key button again to cancel."
+msgstr ""
+"キーを押してください（Ctrl / Alt / Shiftとの組み合わせも可能） · Backspaceで"
+"割り当てを解除 · キャンセルするには、キーのボタンをもう一度クリックしてくださ"
+"い。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -2236,6 +2254,10 @@ msgid "Live diagnostics"
 msgstr "リアルタイム診断"
 
 #: src/ui/Shortcuts.h
+msgid "Show / hide FPS only"
+msgstr "FPSのみ表示 / 非表示"
+
+#: src/ui/Shortcuts.h
 msgid "Leave fullscreen / exit"
 msgstr "全画面表示を解除 / 終了"
 
@@ -2426,6 +2448,10 @@ msgid "Immediate presentation"
 msgstr "低遅延表示"
 
 #: src/ui/ViewerOverlay.cpp
+msgid "FPS counter"
+msgstr "FPS表示"
+
+#: src/ui/ViewerOverlay.cpp
 #, c-format
 msgid "Volume up (now %d%%)"
 msgstr "音量を上げる（現在 %d%%）"
@@ -2529,6 +2555,9 @@ msgstr "ドライバー + 既定値"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "既定値"
+
+#~ msgid "RIFE frame interpolation · late, showing original frames"
+#~ msgstr "RIFEフレーム補間 · 間に合わないため元のフレームを表示"
 
 #~ msgid "CMAA2 → NIS bypass · SDR only"
 #~ msgstr "CMAA2 → NIS 適用外 · SDR専用"

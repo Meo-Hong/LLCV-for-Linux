@@ -18,7 +18,7 @@
 %endif
 
 Name:           llcv
-Version:        2.4.0
+Version:        2.5.1
 Release:        1
 Summary:        Low-latency viewer for USB HDMI capture devices
 
@@ -164,6 +164,15 @@ tools/build-ncnn-static.sh "$PWD/obj-ncnn"
 %{_prefix}/lib/udev/rules.d/70-llcv-elgato-hid.rules
 
 %changelog
+* Sat Dec 05 2026 Meohong <busimh001@gmail.com> - 2.5.1-1
+- Follow the Windows LLCV 2.4.1 to 2.5.1 updates (NVIDIA VFG items do not
+  apply).
+- FPS counter on F, remembered across restarts; the shortcut can be cleared.
+- Tab diagnostics estimate how often the picture changes per second.
+- RIFE: history-only jobs past the deadline, no notices for late or busy
+  frames, a 10 second startup limit, a new Vulkan device on retry and the
+  corrected HUD protection synchronization.
+
 * Sat Nov 21 2026 Meohong <busimh001@gmail.com> - 2.4.0-1
 - Follow the Windows LLCV 2.3.0 to 2.4.0 updates with RIFE Vulkan frame
   interpolation; NVIDIA VFG and the playback GPU choice are Windows only.

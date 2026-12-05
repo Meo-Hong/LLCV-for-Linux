@@ -3,7 +3,7 @@
 > [한국어](README.ko.md)
 
 LLCV shows video and audio from USB (UVC/V4L2) HDMI capture devices with low
-latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.4.0 viewer
+latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.5.1 viewer
 by [seria-aa](https://github.com/seria-aa/LowLatencyCaptureViewer). The
 reference device is the AVerMedia Live Gamer ULTRA S GC553Pro. The reference
 desktop is Ubuntu 26.04 (GNOME, Wayland).
@@ -16,22 +16,21 @@ desktop is Ubuntu 26.04 (GNOME, Wayland).
 > [this repository's issues](https://github.com/Meo-Hong/LLCV-for-Linux/issues),
 > not in the original repository.
 
-## What's new in 2.4.0
+## What's new in 2.5.1
 
-- **RIFE frame interpolation** (F7, x86_64 packages): a generated frame is
-  shown between every two captured 1920 × 1080 SDR frames at 24 to 60 fps, so
-  motion looks smoother. It runs on the GPU through Vulkan with the
-  Practical-RIFE 4.25 Fast model and is off by default. See
-  [Frame interpolation](#frame-interpolation).
-- **HUD protection** keeps fixed screen elements such as hearts, text and
-  score counters from warping.
-- **Capture rate while interpolating**: the Frame rate setting, Auto (highest
-  rate from 24 to 60 fps) or a listed rate. The saved capture settings are
-  kept.
-- **Recording length**: recordings that end normally get a complete MP4
-  index, so file managers show their length ([Recording](#recording)).
+- **FPS counter**: press **F** during video playback to show or hide a small
+  counter of the frames shown per second, generated frames included. LLCV
+  remembers the choice. See [FPS counter](#fps-counter).
+- **Picture changes in Tab**: the Tab diagnostics estimate how often the picture
+  actually changes per second, next to the capture and display rates.
+- **Steadier frame interpolation**: a job that is already past its deadline
+  only updates the RIFE history, late or skipped frames no longer show a
+  notice, a model that takes over 10 seconds to load is given up, and a retry
+  after a lost GPU starts on a fresh Vulkan device.
 
-Full list: [release notes](release-notes/v2.4.0.md). 2.2.1 added CMAA2
+Full list: [release notes](release-notes/v2.5.1.md). 2.4.0 added
+[RIFE frame interpolation](#frame-interpolation) (F7) and the MP4 length index
+([2.4.0 notes](release-notes/v2.4.0.md)). 2.2.1 added CMAA2
 correction, HDR10 upscaling and the report ZIP ([2.2.1 notes](release-notes/v2.2.1.md)).
 2.1.9 added RGB and UYVY
 input ([2.1.9 notes](release-notes/v2.1.9.md)). 2.1.7 added
@@ -76,11 +75,11 @@ Download the file for your system from
 
 | File | Install on | Command |
 | --- | --- | --- |
-| `llcv_2.4.0_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.4.0_amd64.deb` |
-| `llcv_2.4.0_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.4.0_arm64.deb` |
-| `llcv_2.4.0_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.4.0_raspberrypi-32bit_armhf.deb` |
-| `llcv-2.4.0-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.4.0-1.x86_64.rpm` |
-| `llcv-2.4.0-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.4.0-1-x86_64.pkg.tar.zst` |
+| `llcv_2.5.1_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.1_amd64.deb` |
+| `llcv_2.5.1_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.5.1_arm64.deb` |
+| `llcv_2.5.1_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.5.1_raspberrypi-32bit_armhf.deb` |
+| `llcv-2.5.1-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.5.1-1.x86_64.rpm` |
+| `llcv-2.5.1-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.1-1-x86_64.pkg.tar.zst` |
 
 - Installing a `.deb` also registers the LLCV APT repository, so later
   versions arrive through `apt upgrade` or Software Updater. For `.rpm` and
@@ -276,7 +275,10 @@ about half a frame later than without interpolation.
 - **Timing.** When a frame arrives, the GPU computes the frame between it and
   the previous one. If that is ready within half a frame time (16.7 ms at
   30 fps, 8.3 ms at 60 fps), LLCV shows it and then the new frame half a frame
-  later. Otherwise only the new frame is shown and counted as late. On a
+  later. Otherwise only the new frame is shown and counted as late. A job
+  whose deadline has already passed when it starts only updates the RIFE
+  history. Late frames and frames skipped while the previous job is still
+  running show no notice; Tab shows their counts. On a
   GeForce RTX 2070 one frame takes about 10 ms, so 30 fps becomes 60 fps on
   screen while 60 fps input is shown without generated frames.
 - **HUD protection** (**Luma and color edges**, the default, **Luma edges** or
@@ -291,7 +293,10 @@ about half a frame later than without interpolation.
   and busy counts and the GPU time per frame.
 - If RIFE cannot start (no Vulkan driver, OpenGL and Vulkan on different GPUs,
   missing extensions), a notice gives the reason and the original frames are
-  shown. Loading the model takes 1 to 4 seconds the first time.
+  shown. Loading the model takes 1 to 4 seconds the first time; the original
+  frames keep playing meanwhile, and a load that takes over 10 seconds is given
+  up. After a failure, F7 off and on (or a new playback) retries on a fresh
+  Vulkan device.
 
 The model is Practical-RIFE 4.25 (MIT), converted to ncnn by the Windows LLCV
 project and copied unchanged from its 2.4.0 package. It runs on ncnn 20261020
@@ -549,6 +554,32 @@ D-Bus interface. Automatic suspend is blocked through the desktop portal
 (GNOME, KDE Plasma and most desktops). Without a portal, the diagnostic log
 says so.
 
+## FPS counter
+
+Press **F** (or **Alt → View → FPS counter**) during video playback to show a
+small counter in the top-left corner with the frames shown per second over
+the last half second. Generated frames from
+[frame interpolation](#frame-interpolation) count. Press F again to hide it.
+LLCV remembers the choice, also after a restart.
+
+The Tab diagnostics replace the counter while they are open and bring it back
+when they close. Their **Actual FPS** line shows the capture input, the frames
+shown and **Changes**, an estimate of how often the picture itself changes per
+second (for example about 30 for a 30 fps game captured at 60 fps). It compares
+a fixed set of rows in each frame (up to 64 brightness and 32 color rows) with
+a small tolerance, is measured only while Tab is open, and shows a dash for the first second, after a gap in the capture or
+for frames dropped before they were read.
+
+### Tests (2.5.1)
+
+| Environment | What was checked | Result |
+| --- | --- | --- |
+| Test program | FPS shortcut and setting: save and reload, an old profile that already uses F, label expansion | Passed (F stays unassigned when taken; other custom keys kept) |
+| Test program | Picture change estimate on synthetic NV12 frames | Static 0.0, a change every 2nd frame at 60 fps 30.0, every frame 60.0, small noise 0.0, a capture gap shows a dash |
+| Ubuntu 26.04, GC553Pro NV12 1080p60 | Live capture with Tab sampling on and off | 60.0 for a 60 fps picture; nothing measured while Tab is closed |
+| Ubuntu 26.04, RTX 2070, GC553Pro | Packaged `.deb` (built on Ubuntu 22.04), RIFE at 30 fps, HUD protection luma and color, FPS counter on | 529 of 529 pairs on time, 9.8 ms average |
+| Ubuntu 22.04 and 26.04 containers | `.deb` install and run | Passed |
+
 ## Menu bar
 
 Press and release **Alt** during playback to show the menu bar. It holds the
@@ -581,6 +612,7 @@ The keys below are the defaults. They can be changed under
 | M | Mute or unmute playback |
 | F6 | Turn CMAA2 → NIS upscaling on or off |
 | F7 | Turn RIFE frame interpolation on or off |
+| F | Show or hide the FPS counter (video mode) |
 | Mouse wheel | Volume ±5% (also unmutes) |
 | Double-click | Toggle fullscreen |
 
@@ -592,15 +624,17 @@ The keys below are the defaults. They can be changed under
    button again to cancel.
 3. Choose **Start**. The new keys are saved with the other settings.
 
-All eleven shortcuts can be changed, including **Leave fullscreen / exit**
-(Esc). None can be empty. Duplicate keys, modifier-only keys, Super (Windows
-key) combinations and reserved combinations such as Alt+F4, Alt+Tab,
+All shortcuts can be changed, including **Leave fullscreen / exit** (Esc).
+Only **Show / hide FPS only** can be left empty: press Backspace while
+choosing its key. Duplicate keys, modifier-only keys, Super (Windows key)
+combinations and reserved combinations such as Alt+F4, Alt+Tab,
 Ctrl+Alt+Delete and Ctrl+Alt+F1 to F12 cannot be assigned. **Reset defaults**
-restores all eleven. Alt (menu bar) and Alt+Enter (fullscreen) stay fixed.
+restores all of them. Alt (menu bar) and Alt+Enter (fullscreen) stay fixed.
 
-When a profile from an earlier version already uses F9, M or F6 for another
-action, that key is kept, and Start / stop recording, Toggle playback mute or
-Toggle CMAA2 → NIS upscaling gets an unused function key instead. Check the assigned keys under **Guide & logs**.
+When a profile from an earlier version already uses F9, M, F6 or F7 for another
+action, that key is kept, and the new action gets an unused function key
+instead. When it already uses F, Show / hide FPS only stays unassigned. Check
+the assigned keys under **Guide & logs**.
 
 Keys are matched by their physical position, so they keep working when a
 Korean or other input method is active. The help window, menu bar, overlays

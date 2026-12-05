@@ -9,9 +9,11 @@
 
 namespace llcv::video {
 
-enum class InterpolationStatus { Off, Pending, Active, Late, Unsupported, Failed };
+enum class InterpolationStatus { Off, Pending, Active, Late, Unsupported, Failed, Busy };
 
 struct InterpolationStats {
+    uint64_t inputs = 0;
+    uint64_t presented = 0;
     uint64_t generated = 0;
     uint64_t late = 0;
     uint64_t busy = 0;
@@ -34,21 +36,27 @@ constexpr bool InterpolationRateSupported(double fps) {
 
 class InterpolationNotices {
 public:
-    std::optional<InterpolationStatus> Observe(bool enabled, InterpolationStatus frame) {
+    std::optional<InterpolationStatus> Observe(bool enabled, InterpolationStatus frame, uint64_t intent) {
         if (!enabled) {
             const bool was = enabled_;
             *this = {};
             return was ? std::optional{InterpolationStatus::Off} : std::nullopt;
         }
-        if (!enabled_) {
+        if (!enabled_ || intent_ != intent) {
             *this = {};
             enabled_ = true;
+            intent_ = intent;
         }
         if (frame == InterpolationStatus::Active) {
-            misses_ = 0;
-            if (problem_ && ++recovered_ < 3) return std::nullopt;
-            if (!ready_ || problem_) {
-                problem_.reset();
+            if (problem_) {
+                if (++recovered_ >= 3) {
+                    problem_.reset();
+                    recovered_ = 0;
+                    ready_ = true;
+                }
+                return std::nullopt;
+            }
+            if (!ready_) {
                 ready_ = true;
                 return InterpolationStatus::Active;
             }
@@ -56,21 +64,13 @@ public:
         }
         recovered_ = 0;
         if (frame == InterpolationStatus::Failed || frame == InterpolationStatus::Unsupported) {
-            misses_ = 0;
             if (problem_ != frame) {
                 problem_ = frame;
                 return frame;
             }
             return std::nullopt;
         }
-        if (frame == InterpolationStatus::Late) {
-            if (misses_ < 3) ++misses_;
-            if (misses_ == 3 && problem_ != frame) {
-                problem_ = frame;
-                return frame;
-            }
-            return std::nullopt;
-        }
+        if (frame == InterpolationStatus::Late || frame == InterpolationStatus::Busy) return std::nullopt;
         if (!ready_ && !pending_ && !problem_) {
             pending_ = true;
             return InterpolationStatus::Pending;
@@ -82,8 +82,8 @@ private:
     bool enabled_ = false;
     bool ready_ = false;
     bool pending_ = false;
-    unsigned misses_ = 0;
     unsigned recovered_ = 0;
+    uint64_t intent_ = 0;
     std::optional<InterpolationStatus> problem_;
 };
 
@@ -99,7 +99,8 @@ public:
 
     void Configure(bool hud, bool chroma);
     void Reset();
-    GLuint Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs);
+    GLuint Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs, uint64_t intent);
+    void NotePresented();
     void ScheduleOriginal(double fps);
     void WaitOriginal();
     void MarkUnsupported();

@@ -306,6 +306,8 @@ bool V4l2Capture::OpenDevice(std::string& error) {
     streaming_ = true;
     haveSequence_ = false;
     rejectedFrameLogged_ = false;
+    contentSequence_ = 0;
+    contentMonitor_.Reset();
     negotiated.bufferCount = static_cast<int>(request.count);
     v4l2_format active{};
     active.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
@@ -401,6 +403,31 @@ bool V4l2Capture::Requeue(uint32_t index) {
     return Ioctl(fd_, VIDIOC_QBUF, &buffer) == 0;
 }
 
+void V4l2Capture::ObserveContent(const VideoFrame& frame) {
+    const uint32_t session = contentSession_.load(std::memory_order_acquire);
+    if (session != observedSession_) {
+        contentMonitor_.Reset();
+        observedSession_ = session;
+    }
+    if (!session) return;
+    const int rate = contentMonitor_.Observe(frame, static_cast<int64_t>(frame.captureNs / 1000), contentSequence_);
+    const uint64_t sample = (uint64_t{session & 0xffffu} << 48) |
+                            (uint64_t{static_cast<uint32_t>(platform::MonotonicMs())} << 16) |
+                            static_cast<uint16_t>(rate + 1);
+    contentSample_.store(sample, std::memory_order_release);
+}
+
+int V4l2Capture::ContentRateTenths(uint64_t nowMs) const {
+    const uint64_t sample = contentSample_.load(std::memory_order_acquire);
+    const unsigned value = static_cast<uint16_t>(sample);
+    const uint32_t session = contentSession_.load(std::memory_order_acquire);
+    if (!value || !session || (sample >> 48) != (session & 0xffffu) ||
+        static_cast<uint32_t>(nowMs) - static_cast<uint32_t>(sample >> 16) > 1500u) {
+        return -1;
+    }
+    return static_cast<int>(value) - 1;
+}
+
 void V4l2Capture::TrackSequence(uint32_t sequence) {
     if (haveSequence_ && sequence > lastSequence_ + 1) {
         counters_.driverDropped.fetch_add(sequence - lastSequence_ - 1, std::memory_order_relaxed);
@@ -421,6 +448,9 @@ bool V4l2Capture::DrainAndPublish() {
             diagnostics::Log("[capture] VIDIOC_DQBUF failed: %s", std::strerror(errno));
             return false;
         }
+        const uint32_t gap =
+            haveSequence_ && buffer.sequence > lastSequence_ + 1 ? buffer.sequence - lastSequence_ - 1 : 0;
+        contentSequence_ += 1 + gap;
         TrackSequence(buffer.sequence);
         if (haveLatest) {
             counters_.skippedInQueue.fetch_add(1, std::memory_order_relaxed);
@@ -452,6 +482,7 @@ bool V4l2Capture::DrainAndPublish() {
             counters_.processingNsTotal.fetch_add(readyNs - dequeueNs, std::memory_order_relaxed);
             counters_.processingSamples.fetch_add(1, std::memory_order_relaxed);
             if (onFrame_) onFrame_();
+            ObserveContent(frame);
             if (RawFrameSink* sink = sink_.load(std::memory_order_acquire)) {
                 RawFrame raw;
                 raw.format = config_.format;

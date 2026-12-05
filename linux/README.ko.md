@@ -4,7 +4,7 @@
 
 LLCV는 USB(UVC/V4L2) HDMI 캡처 장치의 영상과 소리를 낮은 지연으로 표시하는
 뷰어입니다. 이 폴더는 [seria-aa](https://github.com/seria-aa/LowLatencyCaptureViewer)의
-Windows용 LLCV 2.4.0을 Meo-hong이 리눅스용으로 다시 작성한 것입니다.
+Windows용 LLCV 2.5.1을 Meo-hong이 리눅스용으로 다시 작성한 것입니다.
 기준 장치는 AVerMedia Live Gamer ULTRA S GC553Pro이고, 기준 데스크톱은
 Ubuntu 26.04(GNOME, Wayland)입니다.
 
@@ -15,19 +15,20 @@ Ubuntu 26.04(GNOME, Wayland)입니다.
 > [이 저장소의 이슈](https://github.com/Meo-Hong/LLCV-for-Linux/issues)에
 > 남겨 주세요.
 
-## 2.4.0 새 기능
+## 2.5.1 새 기능
 
-- **RIFE 프레임 보간**(F7, x86_64 패키지): 24~60fps의 1920 × 1080 SDR 영상에서
-  캡처한 두 프레임 사이마다 생성 프레임을 보여 줘서 움직임이 부드러워집니다.
-  Practical-RIFE 4.25 Fast 모델을 Vulkan으로 GPU에서 실행하며, 처음에는 꺼져
-  있습니다. [프레임 보간](#프레임-보간)을 참고하세요.
-- **HUD 보호**가 하트, 글자, 점수처럼 고정된 화면 요소가 일그러지지 않게 합니다.
-- **보간 중 캡처 프레임레이트**: 프레임레이트 설정, 자동(24~60fps 중 최고),
-  목록의 프레임레이트 중에서 고릅니다. 저장한 캡처 설정은 바뀌지 않습니다.
-- **녹화 길이**: 정상적으로 끝난 녹화 파일에 MP4 전체 색인을 넣어서 파일 관리자에서도
-  길이가 보입니다([녹화](#녹화)).
+- **FPS 표시**: 영상 재생 중 **F**를 누르면 화면에 표시되는 초당 프레임 수(생성 프레임
+  포함)를 작은 표시로 보여 주거나 숨깁니다. 선택은 다음 실행에도 유지됩니다.
+  [FPS 표시](#fps-표시)를 참고하세요.
+- **Tab의 화면 변화 횟수**: Tab 진단이 캡처·표시 fps와 따로, 화면이 실제로 초당 몇 번
+  바뀌는지 추정합니다.
+- **더 안정적인 프레임 보간**: 시작할 때 이미 기한이 지난 작업은 RIFE 기록만
+  갱신하고, 늦거나 건너뛴 프레임은 더 이상 알림을 띄우지 않습니다. 모델 읽기가
+  10초를 넘으면 포기하고, GPU를 잃은 뒤 다시 시도할 때는 새 Vulkan 장치로 시작합니다.
 
-전체 목록: [릴리스 노트](release-notes/v2.4.0.md). 2.2.1에서는 CMAA2 보정, HDR10
+전체 목록: [릴리스 노트](release-notes/v2.5.1.md). 2.4.0에서는
+[RIFE 프레임 보간](#프레임-보간)(F7)과 MP4 길이 색인이 추가되었습니다
+([2.4.0 릴리스 노트](release-notes/v2.4.0.md)). 2.2.1에서는 CMAA2 보정, HDR10
 업스케일링, 보고서 ZIP이 추가되었습니다([2.2.1 릴리스 노트](release-notes/v2.2.1.md)).
 2.1.9에서는 RGB·UYVY 입력이
 추가되었습니다([2.1.9 릴리스 노트](release-notes/v2.1.9.md)). 2.1.7에서는
@@ -69,11 +70,11 @@ Ubuntu 26.04(GNOME, Wayland)입니다.
 
 | 파일 | 설치할 OS | 명령 |
 | --- | --- | --- |
-| `llcv_2.4.0_amd64.deb` | Ubuntu 22.04~26.04, Debian 12·13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.4.0_amd64.deb` |
-| `llcv_2.4.0_arm64.deb` | Raspberry Pi OS 64비트, Debian 12·13 (arm64) | `sudo apt install ./llcv_2.4.0_arm64.deb` |
-| `llcv_2.4.0_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32비트 (trixie) | `sudo apt install ./llcv_2.4.0_raspberrypi-32bit_armhf.deb` |
-| `llcv-2.4.0-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9·10 | `sudo dnf install ./llcv-2.4.0-1.x86_64.rpm` |
-| `llcv-2.4.0-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.4.0-1-x86_64.pkg.tar.zst` |
+| `llcv_2.5.1_amd64.deb` | Ubuntu 22.04~26.04, Debian 12·13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.1_amd64.deb` |
+| `llcv_2.5.1_arm64.deb` | Raspberry Pi OS 64비트, Debian 12·13 (arm64) | `sudo apt install ./llcv_2.5.1_arm64.deb` |
+| `llcv_2.5.1_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32비트 (trixie) | `sudo apt install ./llcv_2.5.1_raspberrypi-32bit_armhf.deb` |
+| `llcv-2.5.1-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9·10 | `sudo dnf install ./llcv-2.5.1-1.x86_64.rpm` |
+| `llcv-2.5.1-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.1-1-x86_64.pkg.tar.zst` |
 
 - `.deb`를 설치하면 LLCV APT 저장소도 함께 등록되어, 다음 버전부터는
   `apt upgrade`나 소프트웨어 업데이트로 받습니다. `.rpm`과 Arch는 Releases에서
@@ -256,7 +257,9 @@ Fast를 사용합니다. 캡처한 두 프레임 사이마다 생성 프레임�
 - **시간 맞춤.** 새 프레임이 도착하면 GPU가 직전 프레임과의 중간 프레임을
   계산합니다. 반 프레임 시간(30fps에서 16.7 ms, 60fps에서 8.3 ms) 안에 끝나면 생성
   프레임을 먼저 보여 주고 반 프레임 뒤에 새 프레임을 보여 줍니다. 늦으면 새
-  프레임만 보여 주고 기한 초과로 셉니다. GeForce RTX 2070에서 한 프레임은 약
+  프레임만 보여 주고 기한 초과로 셉니다. 시작할 때 이미 기한이 지난 작업은 RIFE
+  기록만 갱신합니다. 기한 초과와 이전 작업 처리 중 건너뛴 프레임은 알림을 띄우지
+  않고, 횟수만 Tab에 나옵니다. GeForce RTX 2070에서 한 프레임은 약
   10 ms라서 30fps는 화면에서 60fps가 되고, 60fps 입력은 생성 프레임 없이 표시됩니다.
 - **HUD 보호**(**밝기와 색 윤곽**(기본), **밝기 윤곽**, **끄기**)는 하트, 글자,
   점수처럼 고정된 화면 요소가 일그러지지 않게 합니다.
@@ -269,7 +272,9 @@ Fast를 사용합니다. 캡처한 두 프레임 사이마다 생성 프레임�
   GPU 시간이 나옵니다.
 - RIFE를 시작할 수 없으면(Vulkan 드라이버 없음, OpenGL과 Vulkan이 서로 다른 GPU,
   확장 없음) 알림으로 이유를 보여 주고 원본 프레임을 표시합니다. 처음 모델을
-  읽을 때 1~4초 걸립니다.
+  읽을 때 1~4초 걸리며, 그동안 원본 프레임은 계속 재생됩니다. 10초를 넘으면
+  포기합니다. 실패한 뒤 F7로 껐다 켜거나 재생을 다시 시작하면 새 Vulkan 장치로 다시
+  시도합니다.
 
 모델은 Windows LLCV 프로젝트가 ncnn용으로 변환한 Practical-RIFE 4.25(MIT)이며,
 Windows판 2.4.0 패키지의 파일을 그대로 가져왔습니다. Windows판 패치를 적용한
@@ -510,6 +515,29 @@ Windows판의 독점 전체화면 방식은 리눅스판에 없습니다. Waylan
 막으므로 `xdg-desktop-portal`이 실행 중이어야 합니다(GNOME, KDE Plasma 등).
 포털이 없으면 진단 로그에 그 사실을 남깁니다.
 
+## FPS 표시
+
+영상 재생 중 **F**(또는 **Alt → 보기 → FPS 표시**)를 누르면 왼쪽 위에 최근 0.5초 동안
+화면에 표시된 초당 프레임 수가 나옵니다. [프레임 보간](#프레임-보간)의 생성 프레임도
+셉니다. F를 다시 누르면 숨깁니다. 이 선택은 앱을 다시 실행해도 유지됩니다.
+
+Tab 진단을 여는 동안에는 진단이 이 표시를 대신하고, 닫으면 다시 나타납니다. 진단의
+**실제 FPS** 줄에는 캡처 입력, 화면 표시, 그리고 **화면 변화**(화면 자체가 초당 몇 번
+바뀌는지의 추정, 예: 60fps로 캡처한 30fps 게임은 약 30)가 나옵니다. 각 프레임의 정해진
+줄(밝기 최대 64줄, 색 최대 32줄)을 작은 허용 오차로 비교하며, Tab을 연 동안에만
+측정합니다. 처음 1초, 캡처가 끊긴 직후, 읽기 전에 버려진 프레임이 있을 때는 —로
+표시합니다.
+
+### 테스트 결과 (2.5.1)
+
+| 환경 | 확인한 내용 | 결과 |
+| --- | --- | --- |
+| 테스트 프로그램 | FPS 단축키·설정 저장과 다시 읽기, F를 이미 쓰는 이전 설정, 키 이름 바꾸기 | 통과 (F를 쓰고 있으면 미지정, 다른 사용자 키는 유지) |
+| 테스트 프로그램 | 합성 NV12 프레임으로 화면 변화 추정 | 정지 화면 0.0, 60fps에서 2프레임마다 바뀌면 30.0, 매 프레임 60.0, 작은 잡음 0.0, 캡처가 끊기면 — |
+| Ubuntu 26.04, GC553Pro NV12 1080p60 | Tab 측정을 켜고 끈 실시간 캡처 | 60fps 화면에서 60.0, Tab을 닫으면 측정 안 함 |
+| Ubuntu 26.04, RTX 2070, GC553Pro | Ubuntu 22.04에서 빌드한 `.deb`, RIFE 30fps, HUD 보호 밝기와 색, FPS 표시 켬 | 529쌍 모두 제시간, 평균 9.8 ms |
+| Ubuntu 22.04·26.04 컨테이너 | `.deb` 설치·실행 | 통과 |
+
 ## 메뉴 막대
 
 재생 중에 **Alt**를 눌렀다 떼면 화면 위쪽에 메뉴 막대가 나타납니다. 보기,
@@ -540,6 +568,7 @@ Alt나 종료 키(기본 Esc)를 다시 누르거나 메뉴 밖을 클릭하면 
 | M | 재생 음소거 켜기 / 끄기 |
 | F6 | CMAA2 → NIS 업스케일링 켜기 / 끄기 |
 | F7 | RIFE 프레임 보간 켜기 / 끄기 |
+| F | FPS 표시 켜기 / 끄기 (영상 모드) |
 | 마우스 휠 | 음량 ±5% (음소거도 해제) |
 | 더블 클릭 | 전체화면 전환 |
 
@@ -550,16 +579,16 @@ Alt나 종료 키(기본 Esc)를 다시 누르거나 메뉴 밖을 클릭하면 
    버튼을 다시 누르면 취소됩니다.
 3. **시작**을 누르세요. 바꾼 키는 다른 설정과 함께 저장됩니다.
 
-**전체화면 해제 / 종료**(Esc)를 포함한 11개 단축키를 모두 바꿀 수 있습니다.
-빈 단축키는 둘 수 없습니다. 중복 키, 수정 키만 누른 경우, Super(Windows 키)
-조합, Alt+F4, Alt+Tab, Ctrl+Alt+Delete, Ctrl+Alt+F1~F12 같은 예약 조합은
-지정할 수 없습니다. **기본값 복원**은 11개를 모두 처음 키로 되돌립니다.
-Alt(메뉴 막대)와 Alt+Enter(전체화면)는 고정입니다.
+**전체화면 해제 / 종료**(Esc)를 포함한 모든 단축키를 바꿀 수 있습니다. 비워 둘
+수 있는 것은 **FPS만 표시 / 숨기기**뿐이며, 키를 고를 때 Backspace를 누르면
+배정이 해제됩니다. 중복 키, 수정 키만 누른 경우, Super(Windows 키) 조합, Alt+F4,
+Alt+Tab, Ctrl+Alt+Delete, Ctrl+Alt+F1~F12 같은 예약 조합은 지정할 수 없습니다.
+**기본값 복원**은 모두 처음 키로 되돌립니다. Alt(메뉴 막대)와 Alt+Enter(전체화면)는
+고정입니다.
 
-이전 버전 설정에서 F9, M, F6을 이미 다른 동작에 쓰고 있으면 그 키는 그대로 두고,
-녹화 시작 / 종료, 재생 음소거, CMAA2 → NIS 업스케일링에는 비어 있는 기능 키를
-배정합니다. 배정된 키는
-**안내 · 로그**에서 확인하세요.
+이전 버전 설정에서 F9, M, F6, F7을 이미 다른 동작에 쓰고 있으면 그 키는 그대로
+두고, 새 동작에는 비어 있는 기능 키를 배정합니다. F를 이미 쓰고 있으면 FPS만 표시 /
+숨기기는 미지정으로 남습니다. 배정된 키는 **안내 · 로그**에서 확인하세요.
 
 키는 물리적인 위치로 구분하므로 한글 입력기가 켜져 있어도 동작합니다. 도움말,
 메뉴 막대, 오버레이, 설정 화면에 지정한 키가 표시됩니다.

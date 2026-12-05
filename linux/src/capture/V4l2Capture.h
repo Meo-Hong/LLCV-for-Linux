@@ -2,6 +2,7 @@
 
 #include "capture/FrameMailbox.h"
 #include "capture/V4l2Devices.h"
+#include "diagnostics/ContentFrameRateMonitor.h"
 #include "video/MjpegDecoder.h"
 #include "video/VideoColor.h"
 
@@ -88,6 +89,8 @@ public:
     std::string StatusMessage() const;
     const CaptureCounters& Counters() const { return counters_; }
     void SetRawFrameSink(RawFrameSink* sink) { sink_.store(sink, std::memory_order_release); }
+    void SetContentSession(uint32_t session) { contentSession_.store(session, std::memory_order_release); }
+    int ContentRateTenths(uint64_t nowMs) const;
 
 private:
     struct MappedBuffer {
@@ -103,6 +106,7 @@ private:
     bool Requeue(uint32_t index);
     bool FillFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame);
     void TrackSequence(uint32_t sequence);
+    void ObserveContent(const VideoFrame& frame);
     void SetStatus(std::string message);
 
     CaptureConfig config_;
@@ -116,6 +120,11 @@ private:
     bool haveSequence_ = false;
     bool rejectedFrameLogged_ = false;
     uint32_t lastSequence_ = 0;
+    uint64_t contentSequence_ = 0;
+    uint32_t observedSession_ = 0;
+    diagnostics::ContentFrameRateMonitor contentMonitor_;
+    std::atomic<uint32_t> contentSession_{0};
+    std::atomic<uint64_t> contentSample_{0};
     std::thread thread_;
     std::atomic<bool> stopping_{false};
     std::atomic<CaptureState> state_{CaptureState::Stopped};

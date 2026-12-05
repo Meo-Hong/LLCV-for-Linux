@@ -1,4 +1,4 @@
-.TH LLCV 1 "2026-11-21" "LLCV 2.4.0" "User Commands"
+.TH LLCV 1 "2026-12-05" "LLCV 2.5.1" "User Commands"
 .SH NAME
 llcv \- low-latency viewer for USB HDMI capture devices
 .SH SYNOPSIS
@@ -92,6 +92,11 @@ Video. A generated frame is shown between every two captured 1920x1080 SDR
 frames at 24 to 60 fps. It needs Immediate presentation and a Vulkan GPU that
 shares textures with OpenGL (GL_EXT_memory_object_fd), and is included in the
 x86_64 builds only.
+.TP
+.B F
+Show or hide the FPS counter: frames shown per second, generated frames
+included. The choice is remembered. It can be reassigned or cleared under
+Settings, Guide & logs.
 .SH FILES
 .TP
 .I $XDG_CONFIG_HOME/llcv/settings.ini

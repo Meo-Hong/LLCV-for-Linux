@@ -12,6 +12,8 @@
 #include <cmath>
 #include <exception>
 #include <future>
+#include <optional>
+#include <stop_token>
 #include <thread>
 #include <vector>
 
@@ -36,7 +38,9 @@ struct FrameInterpolator::Impl {
     std::unique_ptr<rife_vulkan::Backend> backend;
     std::future<std::unique_ptr<rife_vulkan::Backend>> preparing;
     std::vector<std::future<std::unique_ptr<rife_vulkan::Backend>>> retired;
-    bool failed = false;
+    std::stop_source startupStop;
+    int64_t startupAt = 0;
+    std::optional<uint64_t> failedIntent;
     bool history = false;
     int64_t previousArrival = 0;
     int64_t originalAtUs = 0;
@@ -59,8 +63,14 @@ struct FrameInterpolator::Impl {
         });
     }
 
+    void Abandon() {
+        if (!preparing.valid()) return;
+        startupStop.request_stop();
+        retired.push_back(std::move(preparing));
+    }
+
     void Drop() {
-        if (preparing.valid()) retired.push_back(std::move(preparing));
+        Abandon();
         Collect();
         backend.reset();
         history = false;
@@ -94,14 +104,15 @@ void FrameInterpolator::Configure(bool hud, bool chroma) {
 void FrameInterpolator::Reset() {
     if (impl_->backend) {
         const auto stats = Stats();
-        diagnostics::Log("[interpolation] session: pairs=%llu generated=%llu late=%llu busy=%llu GPU mean %.2f ms max "
-                         "%.2f ms",
-                         static_cast<unsigned long long>(stats.pairs), static_cast<unsigned long long>(stats.generated),
-                         static_cast<unsigned long long>(stats.late), static_cast<unsigned long long>(stats.busy),
+        const auto count = [](uint64_t value) { return static_cast<unsigned long long>(value); };
+        diagnostics::Log("[interpolation] session: inputs=%llu pairs=%llu on_time=%llu presented=%llu late=%llu "
+                         "busy=%llu expired_before_graph=%llu GPU mean %.2f ms max %.2f ms",
+                         count(stats.inputs), count(stats.pairs), count(stats.generated), count(stats.presented),
+                         count(stats.late), count(stats.busy), count(impl_->backend->ExpiredBeforeGraph()),
                          stats.gpuJobs ? stats.gpuMsSum / static_cast<double>(stats.gpuJobs) : 0.0, stats.gpuMsMax);
     }
     impl_->Drop();
-    impl_->failed = false;
+    impl_->failedIntent.reset();
     impl_->stats = {};
     status_ = InterpolationStatus::Off;
     detail_.clear();
@@ -109,8 +120,8 @@ void FrameInterpolator::Reset() {
 
 void FrameInterpolator::MarkUnsupported() {
     impl_->history = false;
-    if (impl_->failed) {
-        impl_->failed = false;
+    if (impl_->failedIntent) {
+        impl_->failedIntent.reset();
         detail_.clear();
     }
     status_ = InterpolationStatus::Unsupported;
@@ -118,19 +129,28 @@ void FrameInterpolator::MarkUnsupported() {
 
 void FrameInterpolator::MarkOff() {
     impl_->history = false;
-    if (impl_->failed) {
-        impl_->failed = false;
+    if (impl_->failedIntent) {
+        impl_->failedIntent.reset();
         detail_.clear();
     }
     status_ = InterpolationStatus::Off;
 }
 
-GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs) {
+void FrameInterpolator::NotePresented() {
+    ++impl_->stats.presented;
+}
+
+GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs,
+                                 uint64_t intent) {
     auto& s = *impl_;
     s.Collect();
-    if (s.failed) {
+    if (s.failedIntent == intent) {
         status_ = InterpolationStatus::Failed;
         return 0;
+    }
+    if (s.failedIntent) {
+        s.failedIntent.reset();
+        detail_.clear();
     }
     if (width != kInterpolationWidth || height != kInterpolationHeight || !InterpolationRateSupported(fps)) {
         MarkUnsupported();
@@ -139,7 +159,8 @@ GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fp
     const auto fail = [&](const std::string& reason) {
         diagnostics::Log("[interpolation] RIFE unavailable, showing original frames: %s", reason.c_str());
         detail_ = reason;
-        s.failed = true;
+        s.failedIntent = intent;
+        s.Abandon();
         s.backend.reset();
         s.history = false;
         status_ = InterpolationStatus::Failed;
@@ -168,13 +189,19 @@ GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fp
             const bool chroma = s.chroma;
             diagnostics::Log("[interpolation] preparing RIFE Vulkan Fast (HUD protection %s) from %s",
                              hud ? (chroma ? "luma and color" : "luma") : "off", models.c_str());
-            s.preparing = std::async(std::launch::async, [gl, models, hud, chroma] {
-                return rife_vulkan::Backend::Prepare(gl, models, hud, hud && chroma);
+            s.startupStop = std::stop_source();
+            s.startupAt = NowUs();
+            s.preparing = std::async(std::launch::async, [gl, models, hud, chroma, stop = s.startupStop.get_token()] {
+                return rife_vulkan::Backend::Prepare(gl, models, hud, hud && chroma, stop);
             });
             status_ = InterpolationStatus::Pending;
             return 0;
         }
         if (s.preparing.wait_for(std::chrono::seconds(0)) != std::future_status::ready) {
+            if (rife_test::VulkanStartupExpired(s.startupAt, NowUs())) {
+                fail("Vulkan RIFE initialization timed out");
+                return 0;
+            }
             status_ = InterpolationStatus::Pending;
             return 0;
         }
@@ -192,28 +219,32 @@ GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fp
         s.previousArrival = 0;
     }
     try {
+        ++s.stats.inputs;
         if (!s.backend->Free()) {
             s.history = false;
             ++s.stats.busy;
-            status_ = InterpolationStatus::Late;
+            status_ = InterpolationStatus::Busy;
             return 0;
         }
         s.Harvest();
         const auto step = rife_test::PlanInputHistory(s.previousArrival, arrivalUs,
                                                       static_cast<int>(std::lround(fps)), s.history);
         s.previousArrival = arrivalUs;
+        const int64_t deadline = arrivalUs + HalfFrameUs(fps);
+        const auto kind = rife_test::CanGeneratePair(step.pairReady, NowUs(), deadline)
+                              ? rife_vulkan::JobKind::Generate
+                              : rife_vulkan::JobKind::HistoryOnly;
         s.backend->AcquireOutput();
         s.copy(source, GL_TEXTURE_2D, 0, 0, 0, 0, s.backend->InputTexture(), GL_TEXTURE_2D, 0, 0, 0, 0,
                kInterpolationWidth, kInterpolationHeight, 1);
-        s.backend->Enqueue(arrivalUs);
+        s.backend->Enqueue(arrivalUs, kind, deadline);
+        s.history = true;
         if (!step.pairReady) {
-            s.history = true;
             status_ = InterpolationStatus::Pending;
             return 0;
         }
-        s.history = true;
         ++s.stats.pairs;
-        if (!s.backend->WaitUntil(arrivalUs + HalfFrameUs(fps))) {
+        if (kind == rife_vulkan::JobKind::HistoryOnly || !s.backend->WaitUntil(deadline)) {
             ++s.stats.late;
             status_ = InterpolationStatus::Late;
             return 0;

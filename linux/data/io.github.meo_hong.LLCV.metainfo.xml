@@ -41,6 +41,16 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.5.1" date="2026-12-05">
+      <description>
+        <p>Follows the Windows LLCV 2.4.1 to 2.5.1 updates.</p>
+        <ul>
+          <li>F shows or hides an FPS counter that includes generated frames, and the choice is remembered.</li>
+          <li>Live diagnostics estimate how often the picture actually changes per second.</li>
+          <li>Steadier RIFE frame interpolation: fewer notices, a startup time limit and recovery on a new GPU device.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.4.0" date="2026-11-21">
       <description>
         <p>Follows the Windows LLCV 2.3.0 to 2.4.0 updates.</p>

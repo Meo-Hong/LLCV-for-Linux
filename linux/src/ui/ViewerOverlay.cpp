@@ -7,6 +7,8 @@
 #include "ui/Text.h"
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 
 namespace llcv::ui {
 namespace {
@@ -261,13 +263,17 @@ void DrawDiagnostics(const std::vector<DiagnosticsLine>& lines, const input::Bin
     ImGui::End();
 }
 
-void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position, float alpha, float scale) {
+void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position, float alpha, float scale,
+                   float topLeftBottom) {
     if (alpha <= 0.0f) return;
     ImGui::PushStyleVar(ImGuiStyleVar_Alpha, alpha);
     {
         OverlayStyle style(scale);
         ImVec2 pivot;
-        const ImVec2 position2 = Corner(position, 16.0f * scale, pivot);
+        ImVec2 position2 = Corner(position, 16.0f * scale, pivot);
+        if (position == settings::VolumeHudPosition::TopLeft && topLeftBottom > 0.0f) {
+            position2.y = topLeftBottom + 12.0f * scale;
+        }
         ImGui::SetNextWindowPos(position2, ImGuiCond_Always, pivot);
         ImGui::SetNextWindowSize(ImVec2(230.0f * scale, 0.0f));
         if (ImGui::Begin("##volumeHud", nullptr, kPassiveFlags)) {
@@ -283,6 +289,24 @@ void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position,
         ImGui::End();
     }
     ImGui::PopStyleVar();
+}
+
+float DrawFpsBadge(double fps, const FontSet& fonts, float scale) {
+    const int rate = std::isfinite(fps) && fps > 0.0 ? static_cast<int>(std::lround(std::min(fps, 9999.0))) : 0;
+    const std::string label = rate ? std::to_string(rate) + " FPS" : std::string("— FPS");
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    const float margin = 16.0f * scale;
+    const ImVec2 size(104.0f * scale, 34.0f * scale);
+    const ImVec2 minimum(viewport->WorkPos.x + margin, viewport->WorkPos.y + margin);
+    const ImVec2 maximum(minimum.x + size.x, minimum.y + size.y);
+    ImDrawList* drawList = ImGui::GetBackgroundDrawList();
+    drawList->AddRectFilled(minimum, maximum, IM_COL32(17, 17, 17, 184), 8.0f * scale);
+    const float fontSize = 16.0f * scale;
+    const ImVec2 text = fonts.semibold->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, label.c_str());
+    drawList->AddText(fonts.semibold, fontSize,
+                      ImVec2(minimum.x + (size.x - text.x) * 0.5f, minimum.y + (size.y - text.y) * 0.5f),
+                      OverlayColors::kText, label.c_str());
+    return maximum.y;
 }
 
 void DrawToast(const std::string& text, bool error, float alpha, float scale) {
@@ -406,6 +430,7 @@ void DrawHelp(bool* open, bool audioOnly, const HdrSupport& hdr, const input::Bi
             ImGui::TableSetColumnIndex(1);
             ImGui::TextUnformatted(T(kMenuShortcut.text));
             for (const auto& shortcut : kShortcuts) {
+                if (input::BindingFor(shortcuts, shortcut.action) == 0) continue;
                 ImGui::TableNextRow();
                 ImGui::TableSetColumnIndex(0);
                 ImGui::TextUnformatted(input::Label(input::BindingFor(shortcuts, shortcut.action)).c_str());
@@ -578,6 +603,9 @@ MenuCommand DrawMenuBar(const MenuState& state, const input::Bindings& shortcuts
             }
             item(T("Live diagnostics"), key(input::Action::Diagnostics).c_str(), state.diagnostics,
                  MenuCommand::Diagnostics);
+            if (!state.audioOnly) {
+                item(T("FPS counter"), key(input::Action::FpsOverlay).c_str(), state.fpsBadge, MenuCommand::FpsBadge);
+            }
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu(T("Audio"))) {

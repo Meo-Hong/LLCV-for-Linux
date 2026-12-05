@@ -1,3 +1,23 @@
+llcv (2.5.1) resolute; urgency=medium
+
+  * Follow the Windows LLCV 2.4.1 to 2.5.1 updates. NVIDIA VFG items
+    (Detect game FPS, 120 Hz cadence, VFG input reuse) do not apply.
+  * FPS counter: F shows or hides the frames shown per second, generated
+    frames included, in the top-left corner during video playback. The
+    choice is saved; Tab diagnostics replace it while open. The F shortcut
+    can be reassigned or cleared with Backspace, and stays unassigned in
+    profiles that already use F.
+  * Tab diagnostics estimate how often the picture changes per second
+    ("Changes"), from fixed sample rows compared on the capture thread
+    while Tab is open.
+  * RIFE: a job already past its deadline only updates the history, late and
+    busy frames no longer show a notice, recovery after a problem is silent,
+    model loading gives up after 10 seconds and can be cancelled, a failed
+    start is retried on F7 or a new playback with a new Vulkan device, and
+    the HUD protection barriers match the corrected Windows synchronization.
+
+ -- Meohong <busimh001@gmail.com>  Sat, 05 Dec 2026 12:00:00 +0900
+
 llcv (2.4.0) resolute; urgency=medium
 
   * Follow the Windows LLCV 2.3.0 to 2.4.0 updates with RIFE Vulkan frame

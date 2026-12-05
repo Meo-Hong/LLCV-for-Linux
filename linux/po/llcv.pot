@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-11-21 07:32+0900\n"
+"POT-Creation-Date: 2026-12-05 17:14+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -158,6 +158,15 @@ msgstr ""
 #: src/app/App.cpp
 #, c-format
 msgid "Input %.1f · Present %.1f"
+msgstr ""
+
+#: src/app/App.cpp
+#, c-format
+msgid " · Changes ~%.1f"
+msgstr ""
+
+#: src/app/App.cpp
+msgid " · Changes —"
 msgstr ""
 
 #: src/app/App.cpp
@@ -718,10 +727,6 @@ msgstr ""
 
 #: src/app/App.cpp
 msgid "RIFE frame interpolation ON · F7: off"
-msgstr ""
-
-#: src/app/App.cpp
-msgid "RIFE frame interpolation · late, showing original frames"
 msgstr ""
 
 #: src/app/App.cpp
@@ -1825,6 +1830,10 @@ msgstr ""
 msgid "Keyboard shortcuts"
 msgstr ""
 
+#: src/ui/SettingsScreen.cpp
+msgid "Unassigned"
+msgstr ""
+
 #: src/ui/SettingsScreen.cpp src/ui/ViewerOverlay.cpp
 msgid " (video mode)"
 msgstr ""
@@ -1844,6 +1853,12 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid "Already assigned. Try another key."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Press a key, optionally with Ctrl / Alt / Shift · Backspace clears it · "
+"click the key button again to cancel."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -2065,6 +2080,10 @@ msgid "Live diagnostics"
 msgstr ""
 
 #: src/ui/Shortcuts.h
+msgid "Show / hide FPS only"
+msgstr ""
+
+#: src/ui/Shortcuts.h
 msgid "Leave fullscreen / exit"
 msgstr ""
 
@@ -2252,6 +2271,10 @@ msgstr ""
 
 #: src/ui/ViewerOverlay.cpp
 msgid "Immediate presentation"
+msgstr ""
+
+#: src/ui/ViewerOverlay.cpp
+msgid "FPS counter"
 msgstr ""
 
 #: src/ui/ViewerOverlay.cpp

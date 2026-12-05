@@ -577,8 +577,10 @@ void App::HandleKey(const SDL_KeyboardEvent& key) {
         if (screen_ == Screen::Video) RequestScreenshot();
         break;
     case input::Action::Diagnostics:
-        diagnosticsVisible_ = !diagnosticsVisible_;
-        if (diagnosticsVisible_) audio_.ResetMinimum();
+        ToggleDiagnostics();
+        break;
+    case input::Action::FpsOverlay:
+        ToggleFpsBadge();
         break;
     case input::Action::Exit:
         if (menuVisible_) {
@@ -692,6 +694,7 @@ void App::Update() {
         redrawFrames_ = std::max(redrawFrames_, 1);
     }
 
+    capture_.SetContentSession(screen_ == Screen::Video && diagnosticsVisible_ ? contentSession_ : 0);
     UpdateStatistics(now);
     UpdateCursor(now);
 
@@ -699,7 +702,8 @@ void App::Update() {
     const bool liveOverlay =
         screen_ != Screen::Settings && (diagnosticsVisible_ || audioOsdVisible_ || screen_ == Screen::AudioOnly);
     const bool recordingShown = screen_ == Screen::Video && recorder_.Busy();
-    if (animating || (liveOverlay && now - lastRenderMs_ >= 100) || (recordingShown && now - lastRenderMs_ >= 500)) {
+    const bool slowOverlay = recordingShown || FpsBadgeVisible();
+    if (animating || (liveOverlay && now - lastRenderMs_ >= 100) || (slowOverlay && now - lastRenderMs_ >= 500)) {
         redrawFrames_ = std::max(redrawFrames_, 1);
     }
 }
@@ -816,6 +820,7 @@ void App::RenderFrame() {
                 ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
                 SDL_GL_SwapWindow(window_);
                 ++presentedFrames_;
+                interpolator_.NotePresented();
                 interpolator_.ScheduleOriginal(interpolationFps_);
                 delayOriginal = true;
             }
@@ -938,11 +943,16 @@ void App::DrawAudioOnly() {
 
 void App::DrawCommonOverlays() {
     const uint64_t now = platform::MonotonicMs();
-    if (diagnosticsVisible_) ui::DrawDiagnostics(BuildDiagnostics(), settings_.shortcuts, fonts_, scale_);
+    float topLeftBottom = 0.0f;
+    if (diagnosticsVisible_) {
+        ui::DrawDiagnostics(BuildDiagnostics(), settings_.shortcuts, fonts_, scale_);
+    } else if (FpsBadgeVisible()) {
+        topLeftBottom = ui::DrawFpsBadge(presentFps_, fonts_, scale_);
+    }
     const float hudAlpha = FadeAlpha(now, volumeHudUntilMs_);
     if (hudAlpha > 0.0f) {
         ui::DrawVolumeHud(settings_.volumePercent, playbackMuted_ || (settings_.muteWhenBackground && !focused_),
-                          settings_.volumeHudPosition, hudAlpha, scale_);
+                          settings_.volumeHudPosition, hudAlpha, scale_, topLeftBottom);
     }
     const float toastAlpha = FadeAlpha(now, toastUntilMs_);
     if (toastAlpha > 0.0f) ui::DrawToast(toastText_, toastError_, toastAlpha, scale_);
@@ -980,6 +990,8 @@ std::vector<ui::DiagnosticsLine> App::BuildDiagnostics() const {
                                     ? T("Sharp")
                                     : T("Smooth"))});
         std::string actualFps = Format(T("Input %.1f · Present %.1f"), inputFps_, presentFps_);
+        const int changes = capture_.ContentRateTenths(platform::MonotonicMs());
+        actualFps += changes >= 0 ? Format(T(" · Changes ~%.1f"), changes / 10.0) : std::string(T(" · Changes —"));
         if (frameRateOverdelivery_) actualFps += Format(T(" · above requested %d"), RequestedFps());
         lines.push_back({T("Actual FPS"), actualFps});
         lines.push_back({T("Upscaling"), UpscalingText()});
@@ -1374,6 +1386,7 @@ bool App::StartSession(std::string& error) {
     averageLatencyMs_ = -1.0;
     averageProcessingMs_ = -1.0;
     sessionStartMs_ = platform::MonotonicMs();
+    ++interpolationIntent_;
     lastMouseMoveMs_ = sessionStartMs_;
     noSignalShown_ = false;
     lastCaptureState_ = capture_.State();
@@ -1963,6 +1976,7 @@ void App::DrawMenu() {
     state.interpolationAvailable = settings_.interpolation && video::FrameInterpolator::Built();
     state.vsync = settings_.presentationMode == settings::PresentationMode::VSync;
     state.diagnostics = diagnosticsVisible_;
+    state.fpsBadge = FpsBadgeVisible();
     state.audioOsd = audioOsdVisible_;
     state.backgroundMute = settings_.muteWhenBackground;
     state.playbackMuted = playbackMuted_;
@@ -2012,8 +2026,10 @@ void App::ExecuteMenuCommand(ui::MenuCommand command) {
         ApplySwapInterval();
         break;
     case ui::MenuCommand::Diagnostics:
-        diagnosticsVisible_ = !diagnosticsVisible_;
-        if (diagnosticsVisible_) audio_.ResetMinimum();
+        ToggleDiagnostics();
+        break;
+    case ui::MenuCommand::FpsBadge:
+        ToggleFpsBadge();
         break;
     case ui::MenuCommand::AudioOsd:
         if (screen_ == Screen::Video) audioOsdVisible_ = !audioOsdVisible_;
@@ -2286,6 +2302,7 @@ void App::ToggleInterpolation() {
         return;
     }
     settings_.interpolationPlayback = !settings_.interpolationPlayback;
+    ++interpolationIntent_;
     redrawFrames_ = std::max(redrawFrames_, 1);
     Log("[interpolation] F7: %s", settings_.interpolationPlayback ? "on" : "off");
 }
@@ -2332,13 +2349,13 @@ GLuint App::InterpolateFrame(int64_t arrivalUs) {
     interpolator_.Configure(settings_.rifeHud != settings::RifeHud::Off,
                             settings_.rifeHud == settings::RifeHud::LumaChroma);
     return interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(), renderer_.ImageHeight(),
-                                interpolationFps_, arrivalUs);
+                                interpolationFps_, arrivalUs, interpolationIntent_);
 }
 
 void App::ReportInterpolation() {
     const bool wanted = settings_.interpolation && settings_.interpolationPlayback &&
                         video::FrameInterpolator::Built() && !settings_.audioOnly;
-    const auto notice = interpolationNotices_.Observe(wanted, interpolator_.Status());
+    const auto notice = interpolationNotices_.Observe(wanted, interpolator_.Status(), interpolationIntent_);
     if (!notice) return;
     std::string text;
     bool error = false;
@@ -2347,9 +2364,7 @@ void App::ReportInterpolation() {
     case video::InterpolationStatus::Pending: text = T("RIFE frame interpolation · preparing"); break;
     case video::InterpolationStatus::Active: text = T("RIFE frame interpolation ON · F7: off"); break;
     case video::InterpolationStatus::Late:
-        text = T("RIFE frame interpolation · late, showing original frames");
-        error = true;
-        break;
+    case video::InterpolationStatus::Busy: return;
     case video::InterpolationStatus::Unsupported:
         text = Format(T("RIFE frame interpolation not applied · %s"), interpolationIssue_.c_str());
         error = true;
@@ -2377,11 +2392,33 @@ std::string App::InterpolationText() const {
     case video::InterpolationStatus::Failed:
         return Format(T("RIFE · unavailable (%s)"), interpolator_.Detail().c_str());
     case video::InterpolationStatus::Active:
-    case video::InterpolationStatus::Late: break;
+    case video::InterpolationStatus::Late:
+    case video::InterpolationStatus::Busy: break;
     }
     return Format(T("RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"),
                   static_cast<unsigned long long>(stats.generated), static_cast<unsigned long long>(stats.late),
                   static_cast<unsigned long long>(stats.busy), gpu, stats.gpuMsMax);
+}
+
+void App::ToggleDiagnostics() {
+    diagnosticsVisible_ = !diagnosticsVisible_;
+    if (!diagnosticsVisible_) return;
+    audio_.ResetMinimum();
+    if (++contentSession_ == 0) ++contentSession_;
+}
+
+bool App::FpsBadgeVisible() const {
+    return screen_ == Screen::Video && settings_.showFpsBadge && !diagnosticsVisible_;
+}
+
+void App::ToggleFpsBadge() {
+    if (screen_ != Screen::Video) return;
+    const bool visible = !FpsBadgeVisible();
+    if (visible) diagnosticsVisible_ = false;
+    redrawFrames_ = std::max(redrawFrames_, 1);
+    if (settings_.showFpsBadge == visible) return;
+    settings_.showFpsBadge = visible;
+    SaveSettings();
 }
 
 void App::ToggleMute() {
