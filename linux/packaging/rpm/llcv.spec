@@ -18,7 +18,7 @@
 %endif
 
 Name:           llcv
-Version:        2.5.1
+Version:        2.5.2
 Release:        1
 Summary:        Low-latency viewer for USB HDMI capture devices
 
@@ -164,6 +164,14 @@ tools/build-ncnn-static.sh "$PWD/obj-ncnn"
 %{_prefix}/lib/udev/rules.d/70-llcv-elgato-hid.rules
 
 %changelog
+* Mon Dec 07 2026 Meohong <busimh001@gmail.com> - 2.5.2-1
+- Follow the Windows LLCV 2.5.2 update for RIFE Vulkan.
+- Auto-detect FPS while interpolating: 120 Hz check, 60 Hz capture for 30
+  and 60 fps games with 30->60 and 60->120 interpolation, originals for 120
+  fps games; rechecked after a capture gap, never while recording.
+- The F counter shows the source FPS and "source -> shown" with generated
+  frames.
+
 * Sat Dec 05 2026 Meohong <busimh001@gmail.com> - 2.5.1-1
 - Follow the Windows LLCV 2.4.1 to 2.5.1 updates (NVIDIA VFG items do not
   apply).

@@ -22,7 +22,11 @@ public:
     static constexpr int64_t kWindowUs = 990'000;
     static constexpr int64_t kMaxGapUs = 125'000;
 
+    bool LastComparable() const { return lastComparable_; }
+    bool LastSame() const { return lastSame_; }
+
     void Reset() {
+        lastComparable_ = false;
         previousArrival_ = 0;
         previousSequence_ = 0;
         windowStart_ = 0;
@@ -31,7 +35,8 @@ public:
         allocationFailed_ = false;
     }
 
-    int Observe(const capture::VideoFrame& frame, int64_t arrivalUs, uint64_t sequence) {
+    int Observe(const capture::VideoFrame& frame, int64_t arrivalUs, uint64_t sequence, unsigned windowAlignment = 1) {
+        lastComparable_ = false;
         if (allocationFailed_) return kUnavailable;
         Compare compare = Compare::Tolerant;
         switch (frame.layout) {
@@ -68,6 +73,7 @@ public:
         if (discontinuity) {
             shape_ = shape;
             windowStart_ = arrivalUs;
+            windowSequence_ = sequence;
             changes_ = 0;
             rateTenths_ = kUnavailable;
             BuildRows(frame);
@@ -80,19 +86,24 @@ public:
             Copy(frame);
             return kUnavailable;
         }
+        lastComparable_ = true;
+        lastSame_ = true;
         for (size_t row = 0; row < rowCount_; ++row) {
             const SampleRow& sample = rows_[row];
             const uint8_t* current = frame.planes[static_cast<size_t>(sample.plane)].data.data() + sample.offset;
             if (!SameRow(current, reference_.data() + sample.reference, sample.bytes, compare_)) {
+                lastSame_ = false;
                 ++changes_;
                 Copy(frame);
                 break;
             }
         }
-        if (const int64_t elapsed = arrivalUs - windowStart_; elapsed >= kWindowUs) {
+        if (const int64_t elapsed = arrivalUs - windowStart_;
+            elapsed >= kWindowUs && (windowAlignment <= 1 || (sequence - windowSequence_) % windowAlignment == 0)) {
             const int64_t rounded = (changes_ * 10'000'000 + elapsed / 2) / elapsed;
             rateTenths_ = static_cast<int>(std::min<int64_t>(rounded, 9999));
             windowStart_ = arrivalUs;
+            windowSequence_ = sequence;
             changes_ = 0;
         }
         return rateTenths_;
@@ -204,8 +215,11 @@ private:
     int64_t windowStart_ = 0;
     int64_t changes_ = 0;
     uint64_t previousSequence_ = 0;
+    uint64_t windowSequence_ = 0;
     int rateTenths_ = kUnavailable;
     bool allocationFailed_ = false;
+    bool lastComparable_ = false;
+    bool lastSame_ = false;
 };
 
 }

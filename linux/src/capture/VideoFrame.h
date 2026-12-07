@@ -30,6 +30,9 @@ struct VideoFrame {
     uint64_t dequeueNs = 0;
     uint64_t readyNs = 0;
     uint32_t sequence = 0;
+    uint64_t contentSequence = 0;
+    bool contentComparable = false;
+    bool contentSame = false;
 };
 
 void CopyPlane(FramePlane& plane, const uint8_t* source, int sourceStride, int rowBytes,

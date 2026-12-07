@@ -3,7 +3,7 @@
 > [한국어](README.ko.md)
 
 LLCV shows video and audio from USB (UVC/V4L2) HDMI capture devices with low
-latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.5.1 viewer
+latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.5.2 viewer
 by [seria-aa](https://github.com/seria-aa/LowLatencyCaptureViewer). The
 reference device is the AVerMedia Live Gamer ULTRA S GC553Pro. The reference
 desktop is Ubuntu 26.04 (GNOME, Wayland).
@@ -16,19 +16,20 @@ desktop is Ubuntu 26.04 (GNOME, Wayland).
 > [this repository's issues](https://github.com/Meo-Hong/LLCV-for-Linux/issues),
 > not in the original repository.
 
-## What's new in 2.5.1
+## What's new in 2.5.2
 
-- **FPS counter**: press **F** during video playback to show or hide a small
-  counter of the frames shown per second, generated frames included. LLCV
-  remembers the choice. See [FPS counter](#fps-counter).
-- **Picture changes in Tab**: the Tab diagnostics estimate how often the picture
-  actually changes per second, next to the capture and display rates.
-- **Steadier frame interpolation**: a job that is already past its deadline
-  only updates the RIFE history, late or skipped frames no longer show a
-  notice, a model that takes over 10 seconds to load is given up, and a retry
-  after a lost GPU starts on a fresh Vulkan device.
+- **Auto-detect FPS for frame interpolation**: choose **Auto-detect FPS** as the
+  capture rate while interpolating. LLCV opens 1080p at 120 Hz to find the
+  game's frame rate, then captures 30 and 60 fps games at 60 Hz and
+  interpolates 30 → 60 or 60 → 120 fps. 120 fps games play their original
+  frames. See [Auto-detect FPS](#auto-detect-fps).
+- **FPS counter shows the source rate**: F now shows how often the picture
+  changes per second (the game's FPS). While generated frames are shown it
+  shows both, for example `30 → 60`.
 
-Full list: [release notes](release-notes/v2.5.1.md). 2.4.0 added
+Full list: [release notes](release-notes/v2.5.2.md). 2.5.1 added the
+[FPS counter](#fps-counter) (F), picture changes in Tab and steadier
+interpolation ([2.5.1 notes](release-notes/v2.5.1.md)). 2.4.0 added
 [RIFE frame interpolation](#frame-interpolation) (F7) and the MP4 length index
 ([2.4.0 notes](release-notes/v2.4.0.md)). 2.2.1 added CMAA2
 correction, HDR10 upscaling and the report ZIP ([2.2.1 notes](release-notes/v2.2.1.md)).
@@ -75,11 +76,11 @@ Download the file for your system from
 
 | File | Install on | Command |
 | --- | --- | --- |
-| `llcv_2.5.1_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.1_amd64.deb` |
-| `llcv_2.5.1_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.5.1_arm64.deb` |
-| `llcv_2.5.1_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.5.1_raspberrypi-32bit_armhf.deb` |
-| `llcv-2.5.1-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.5.1-1.x86_64.rpm` |
-| `llcv-2.5.1-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.1-1-x86_64.pkg.tar.zst` |
+| `llcv_2.5.2_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.2_amd64.deb` |
+| `llcv_2.5.2_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.5.2_arm64.deb` |
+| `llcv_2.5.2_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.5.2_raspberrypi-32bit_armhf.deb` |
+| `llcv-2.5.2-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.5.2-1.x86_64.rpm` |
+| `llcv-2.5.2-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.2-1-x86_64.pkg.tar.zst` |
 
 - Installing a `.deb` also registers the LLCV APT repository, so later
   versions arrive through `apt upgrade` or Software Updater. For `.rpm` and
@@ -269,8 +270,9 @@ about half a frame later than without interpolation.
   1920 × 1080 with the selected pixel format. **Capture rate while
   interpolating** offers **Same as Frame rate** (the default; 40 fps capture
   and explicit rates from 24 to 60 fps are kept, other choices use Auto),
-  **Auto** (the highest listed rate from 24 to 60 fps) and the rates the
-  device lists. The saved video settings do not change. If the device has no
+  **Auto** (the highest listed rate from 24 to 60 fps), **Auto-detect FPS**
+  (see below) and the rates the device lists. The saved video settings do not
+  change. If the device has no
   such mode, the saved settings are used and nothing is interpolated.
 - **Timing.** When a frame arrives, the GPU computes the frame between it and
   the previous one. If that is ready within half a frame time (16.7 ms at
@@ -297,6 +299,46 @@ about half a frame later than without interpolation.
   frames keep playing meanwhile, and a load that takes over 10 seconds is given
   up. After a failure, F7 off and on (or a new playback) retries on a fresh
   Vulkan device.
+
+### Auto-detect FPS
+
+With **Capture rate while interpolating → Auto-detect FPS**, LLCV works out the
+game's own frame rate from how often the captured picture repeats:
+
+1. Playback opens 1920 × 1080 at 120 Hz (60 Hz if the device has no 120 Hz
+   mode) in an uncompressed SDR format; MJPEG and P010 cannot be used.
+2. At 120 Hz it compares consecutive pictures. When a 30 or 60 fps pattern has
+   held for 1.2 seconds, the capture is reopened at 60 Hz. 120 fps games, 40
+   fps games and unclear patterns stay at 120 Hz and play their original frames.
+3. At 60 Hz each frame is compared in full with the previous picture (a few
+   isolated one-step color differences count as capture noise). A steady
+   repeat pattern locks within about a third of a second:
+   - **30 fps game**: the generated midpoint takes the first capture of each new
+     picture, and the picture itself follows 16.7 ms later, so 30 fps becomes
+     an even 60 fps. On a GeForce RTX 2070 the midpoint is ready in about
+     10 ms, well inside its 15.7 ms deadline.
+   - **60 fps game**: interpolated to 120 fps like the fixed 60 fps mode,
+     which needs a GPU that finishes a frame within about 7 ms (an RTX 2070
+     does not, so it shows the original frames).
+   - **Other patterns**: original frames; Tab shows why.
+4. A capture gap of at least 0.35 seconds (for example an HDMI signal change)
+   makes LLCV check again at 120 Hz. USB capture devices do not report signal
+   changes, so a game that switches between 60 and 120 fps without a gap is not
+   noticed. The capture is never reopened while recording; the change waits
+   until the recording is saved.
+
+Tab shows **RIFE · auto-detect** with the capture rate and the detected
+conversion (`30→60 fps`, `60→120 fps`) or the reason originals are shown. The
+FPS counter shows the detected game FPS.
+
+Tests (2.5.2): a test program checked the repeat detection (a 30 fps pattern at
+60 Hz locks to midpoint then original, 60 fps locks as native, 40 fps-like
+patterns and uneven delivery do not lock), the 120 Hz check (30 fps asks for
+60 Hz, 120 fps stays, a gap at 60 Hz asks for 120 Hz), the FPS counter labels
+and the setting; both builds compile without warnings. With the GC553Pro the
+app opened 1080p at 120 Hz and, with an idle HDMI source delivering about
+12 frames per second, correctly stayed at 120 Hz. Switching to 60 Hz and
+30 → 60 interpolation have not yet been checked with a real 30 fps game.
 
 The model is Practical-RIFE 4.25 (MIT), converted to ncnn by the Windows LLCV
 project and copied unchanged from its 2.4.0 package. It runs on ncnn 20261020
@@ -557,18 +599,22 @@ says so.
 ## FPS counter
 
 Press **F** (or **Alt → View → FPS counter**) during video playback to show a
-small counter in the top-left corner with the frames shown per second over
-the last half second. Generated frames from
-[frame interpolation](#frame-interpolation) count. Press F again to hide it.
-LLCV remembers the choice, also after a restart.
+small counter in the top-left corner with the source FPS: how often the
+picture itself changes per second, so a 30 fps game captured at 60 fps shows
+`30 FPS`. While [frame interpolation](#frame-interpolation) shows generated
+frames, the counter shows the source and the frames shown per second, for
+example `30 → 60`. With Auto-detect FPS it shows the detected rate. A static
+picture shows `— FPS`. Press F again to hide it. LLCV remembers the choice,
+also after a restart.
 
 The Tab diagnostics replace the counter while they are open and bring it back
 when they close. Their **Actual FPS** line shows the capture input, the frames
 shown and **Changes**, an estimate of how often the picture itself changes per
 second (for example about 30 for a 30 fps game captured at 60 fps). It compares
 a fixed set of rows in each frame (up to 64 brightness and 32 color rows) with
-a small tolerance, is measured only while Tab is open, and shows a dash for the first second, after a gap in the capture or
-for frames dropped before they were read.
+a small tolerance, is measured only while Tab or the counter is shown, and
+shows a dash for the first second, after a gap in the capture or for frames
+dropped before they were read.
 
 ### Tests (2.5.1)
 

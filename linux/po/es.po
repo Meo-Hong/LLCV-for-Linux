@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-05 17:14+0900\n"
+"POT-Creation-Date: 2026-12-07 23:52+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -507,6 +507,10 @@ msgid "LLCV Settings"
 msgstr "Configuración de LLCV"
 
 #: src/app/App.cpp
+msgid "The capture device could not be reopened at the detected frame rate."
+msgstr "No se pudo volver a abrir el dispositivo de captura con la velocidad detectada."
+
+#: src/app/App.cpp
 msgid ""
 "The graphics driver (OpenGL ES) lacks 16-bit textures (EXT_texture_norm16), "
 "so P010 cannot be shown."
@@ -762,6 +766,18 @@ msgstr ""
 "Primero activa la interpolación de fotogramas RIFE en Configuración → Video"
 
 #: src/app/App.cpp
+msgid "unstable capture input, showing originals"
+msgstr "entrada de captura inestable, se muestran los originales"
+
+#: src/app/App.cpp
+msgid "no stable frame cadence, showing originals"
+msgstr "sin un patrón estable de fotogramas, se muestran los originales"
+
+#: src/app/App.cpp
+msgid "120 Hz capture, showing originals"
+msgstr "captura a 120 Hz, se muestran los originales"
+
+#: src/app/App.cpp
 msgid "needs Immediate presentation"
 msgstr "requiere el modo de presentación Inmediato"
 
@@ -813,6 +829,21 @@ msgid "RIFE · off (F7)"
 msgstr "RIFE · desactivada (F7)"
 
 #: src/app/App.cpp
+#, c-format
+msgid "RIFE · auto-detect, %d Hz capture"
+msgstr "RIFE · detección automática, captura a %d Hz"
+
+#: src/app/App.cpp
+#, c-format
+msgid "not applied (%s)"
+msgstr "no aplicada (%s)"
+
+#: src/app/App.cpp
+#, c-format
+msgid "unavailable (%s)"
+msgstr "no disponible (%s)"
+
+#: src/app/App.cpp
 msgid "RIFE · preparing"
 msgstr "RIFE · preparando"
 
@@ -828,9 +859,8 @@ msgstr "RIFE · no disponible (%s)"
 
 #: src/app/App.cpp
 #, c-format
-msgid "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
-msgstr ""
-"RIFE · generados %llu · tarde %llu · ocupado %llu · GPU %.1f ms (máx. %.1f)"
+msgid "generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+msgstr "generados %llu · tarde %llu · ocupado %llu · GPU %.1f ms (máx. %.1f)"
 
 #: src/app/App.cpp
 msgid "1:1 size · the capture matches this monitor, so fullscreen is used."
@@ -1333,6 +1363,14 @@ msgid "Same as Frame rate (24-60 fps)"
 msgstr "Igual que “Velocidad de fotogramas” (24-60 fps)"
 
 #: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS"
+msgstr "Detectar FPS automáticamente"
+
+#: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS (unavailable)"
+msgstr "Detectar FPS automáticamente (no disponible)"
+
+#: src/ui/SettingsScreen.cpp
 msgid "Not used in audio-only mode."
 msgstr "No se usa en el modo solo audio."
 
@@ -1345,6 +1383,20 @@ msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 "Requiere el modo de presentación “Inmediato”. Con VSync se muestran los "
 "fotogramas originales."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Opens 1920 × 1080 at 120 Hz to check the game's frame rate, then captures at "
+"60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
+"GPU is fast enough. 120 fps and uncertain games show the original frames. "
+"Rechecked after a signal gap, never while recording."
+msgstr "Abre 1920 × 1080 a 120 Hz para comprobar la velocidad del juego y luego captura a 60 Hz los juegos de 30 o 60 fps: 30 fps pasa a 60 y 60 fps pasa a 120 si la GPU es lo bastante rápida. Los juegos de 120 fps y los casos dudosos muestran los fotogramas originales. Se vuelve a comprobar tras un corte de señal, nunca durante una grabación."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+"format. The saved capture settings are used."
+msgstr "La detección automática de FPS requiere un modo de 1920 × 1080 a 60 fps en un formato SDR sin compresión. Se usa la configuración de captura guardada."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -2608,6 +2660,13 @@ msgstr "controlador + predeterminado"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "predeterminado"
+
+#, c-format
+#~ msgid ""
+#~ "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+#~ msgstr ""
+#~ "RIFE · generados %llu · tarde %llu · ocupado %llu · GPU %.1f ms (máx. "
+#~ "%.1f)"
 
 #~ msgid "RIFE frame interpolation · late, showing original frames"
 #~ msgstr ""

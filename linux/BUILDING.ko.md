@@ -93,8 +93,8 @@ cd LLCV-for-Linux/linux
 마지막에 만들어진 파일과 설치 명령이 표시됩니다. 예시:
 
 ```text
-Package: /home/사용자/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.1_amd64.deb
-Install: sudo apt install /home/사용자/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.1_amd64.deb
+Package: /home/사용자/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.2_amd64.deb
+Install: sudo apt install /home/사용자/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.2_amd64.deb
 ```
 
 **⑤ 설치**
@@ -165,7 +165,7 @@ amd64에서는 [프레임 보간](README.ko.md#프레임-보간)을 위해 ncnn 
 몇 분 더 늘어납니다. ARM 패키지는 프레임 보간 없이 빌드합니다.
 
 **결과물**: `dist/<배포판>-<버전>/llcv_<버전>~<배포판><버전>_<아키텍처>.deb`
-(예: `dist/debian-13/llcv_2.5.1_arm64.deb`)
+(예: `dist/debian-13/llcv_2.5.2_arm64.deb`)
 
 **설치** — 폴더 이름은 내 배포판(`ID`-`VERSION_ID`)입니다.
 
@@ -233,7 +233,7 @@ x86_64에서는 `tools/build-rpm.sh`가 프레임 보간용 ncnn 소스를 받�
 ./tools/build-rpm.sh
 ```
 
-**결과물**: `dist/<배포판>-<버전>/llcv-2.5.1-1.x86_64.rpm`
+**결과물**: `dist/<배포판>-<버전>/llcv-2.5.2-1.x86_64.rpm`
 (디버그 정보 `llcv-debuginfo`, `llcv-debugsource`와 소스 RPM도 함께 생깁니다.)
 
 **설치** — 폴더 이름은 내 배포판(`ID`-`VERSION_ID`)입니다.
@@ -261,13 +261,13 @@ makepkg -f
 
 x86_64에서는 `makepkg`가 프레임 보간용 ncnn을 받아 빌드합니다(`tools/build-ncnn-static.sh`).
 
-**결과물**: `packaging/arch/llcv-2.5.1-1-x86_64.pkg.tar.zst`
+**결과물**: `packaging/arch/llcv-2.5.2-1-x86_64.pkg.tar.zst`
 (`./tools/build-package.sh`를 쓰면 `dist/arch/`로 복사됩니다.)
 
 **설치**
 
 ```sh
-sudo pacman -U llcv-2.5.1-1-*.pkg.tar.zst
+sudo pacman -U llcv-2.5.2-1-*.pkg.tar.zst
 ```
 
 `makepkg -si`를 쓰면 의존성 설치, 빌드, 설치를 한 번에 합니다.

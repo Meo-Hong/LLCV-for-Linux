@@ -646,6 +646,13 @@ void SettingsScreen::DrawInterpolation(AppSettings& s, const SettingsContext& co
     Row(T("Capture rate while interpolating"));
     std::vector<std::string> items{T("Same as Frame rate (24-60 fps)"), T("Auto (highest 24-60 fps)")};
     std::vector<int> values{-1, 0};
+    const bool canDetect = device && s.pixelFormat != settings::PixelFormatChoice::Mjpeg &&
+                           s.pixelFormat != settings::PixelFormatChoice::P010 &&
+                           app::ResolveAutoContentMode(*device, s, 60).has_value();
+    if (canDetect || s.rifeFrameRateMilli == settings::kAutoContentFrameRate) {
+        items.push_back(canDetect ? T("Auto-detect FPS") : T("Auto-detect FPS (unavailable)"));
+        values.push_back(settings::kAutoContentFrameRate);
+    }
     if (device) {
         for (const auto& rate : capture::RatesAt(*device, 1920, 1080, app::FormatFromChoice(s.pixelFormat))) {
             const int milli = rate.Milli();
@@ -673,6 +680,17 @@ void SettingsScreen::DrawInterpolation(AppSettings& s, const SettingsContext& co
         Note(T("P010 (HDR) is not interpolated. Choose an SDR pixel format."), palette.warning);
     } else if (s.presentationMode != settings::PresentationMode::Immediate) {
         Note(T("Needs Immediate presentation. With VSync, original frames are shown."), palette.warning);
+    } else if (s.rifeFrameRateMilli == settings::kAutoContentFrameRate) {
+        if (canDetect) {
+            Note(T("Opens 1920 × 1080 at 120 Hz to check the game's frame rate, then captures at 60 Hz for 30 or "
+                   "60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the GPU is fast enough. 120 fps and "
+                   "uncertain games show the original frames. Rechecked after a signal gap, never while "
+                   "recording."));
+        } else {
+            Note(T("Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR format. The saved "
+                   "capture settings are used."),
+                 palette.warning);
+        }
     } else if (device) {
         bool capture40 = false;
         if (const auto mode = app::ResolveInterpolationMode(*device, s, capture40)) {

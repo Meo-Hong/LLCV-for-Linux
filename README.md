@@ -15,21 +15,21 @@ frames are dropped in favor of the newest one.
 | Folder | Contents |
 | --- | --- |
 | [`linux/`](linux/README.md) | Linux port by Meo-hong: V4L2 capture, OpenGL, PipeWire audio, HDR10 on Wayland, MP4 recording. Packages for Ubuntu, Debian, Raspberry Pi OS, Fedora, Nobara, RHEL and Arch |
-| [`windows/`](windows/README.en.md) | The original Windows LLCV 2.5.1 by seria-aa, unchanged: DirectShow capture, D3D11 presentation, WASAPI and ASIO audio |
+| [`windows/`](windows/README.en.md) | The original Windows LLCV 2.5.2 by seria-aa, unchanged: DirectShow capture, D3D11 presentation, WASAPI and ASIO audio |
 
 ## Linux
 
-Current release: **2.5.1** ([Releases](https://github.com/Meo-Hong/LLCV-for-Linux/releases/latest)) ·
-FPS counter (F), picture change rate in Tab, steadier RIFE frame interpolation
-([release notes](linux/release-notes/v2.5.1.md))
+Current release: **2.5.2** ([Releases](https://github.com/Meo-Hong/LLCV-for-Linux/releases/latest)) ·
+Auto-detect FPS for RIFE frame interpolation (30→60, 60→120), FPS counter shows source → shown
+([release notes](linux/release-notes/v2.5.2.md))
 
 | File | Install on |
 | --- | --- |
-| `llcv_2.5.1_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, and their derivatives |
-| `llcv_2.5.1_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) |
-| `llcv_2.5.1_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) |
-| `llcv-2.5.1-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 |
-| `llcv-2.5.1-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS |
+| `llcv_2.5.2_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, and their derivatives |
+| `llcv_2.5.2_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) |
+| `llcv_2.5.2_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) |
+| `llcv-2.5.2-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 |
+| `llcv-2.5.2-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS |
 
 - The `.deb` packages update themselves through the APT repository
   `https://meo-hong.github.io/LLCV-for-Linux/`.

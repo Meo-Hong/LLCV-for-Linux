@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-05 17:14+0900\n"
+"POT-Creation-Date: 2026-12-07 23:52+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -495,6 +495,10 @@ msgid "LLCV Settings"
 msgstr "LLCVの設定"
 
 #: src/app/App.cpp
+msgid "The capture device could not be reopened at the detected frame rate."
+msgstr "検出したフレームレートでキャプチャデバイスを開き直せませんでした。"
+
+#: src/app/App.cpp
 msgid ""
 "The graphics driver (OpenGL ES) lacks 16-bit textures (EXT_texture_norm16), "
 "so P010 cannot be shown."
@@ -747,6 +751,18 @@ msgid "Turn on RIFE frame interpolation under Settings → Video first"
 msgstr "先に設定 → 映像でRIFEフレーム補間をオンにしてください"
 
 #: src/app/App.cpp
+msgid "unstable capture input, showing originals"
+msgstr "キャプチャ入力が不安定なため元のフレームを表示"
+
+#: src/app/App.cpp
+msgid "no stable frame cadence, showing originals"
+msgstr "一定のフレーム反復パターンがないため元のフレームを表示"
+
+#: src/app/App.cpp
+msgid "120 Hz capture, showing originals"
+msgstr "120Hzキャプチャのため元のフレームを表示"
+
+#: src/app/App.cpp
 msgid "needs Immediate presentation"
 msgstr "画面表示方式を低遅延にする必要があります"
 
@@ -797,6 +813,21 @@ msgid "RIFE · off (F7)"
 msgstr "RIFE · オフ（F7）"
 
 #: src/app/App.cpp
+#, c-format
+msgid "RIFE · auto-detect, %d Hz capture"
+msgstr "RIFE · FPS自動検出、%dHzキャプチャ"
+
+#: src/app/App.cpp
+#, c-format
+msgid "not applied (%s)"
+msgstr "適用なし（%s）"
+
+#: src/app/App.cpp
+#, c-format
+msgid "unavailable (%s)"
+msgstr "使用不可（%s）"
+
+#: src/app/App.cpp
 msgid "RIFE · preparing"
 msgstr "RIFE · 準備中"
 
@@ -812,10 +843,8 @@ msgstr "RIFE · 使用不可（%s）"
 
 #: src/app/App.cpp
 #, c-format
-msgid "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
-msgstr ""
-"RIFE · 生成 %llu · 遅延 %llu · 処理中のため省略 %llu · GPU %.1f ms（最大 "
-"%.1f）"
+msgid "generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+msgstr "生成 %llu · 遅延 %llu · 処理中のため省略 %llu · GPU %.1f ms（最大 %.1f）"
 
 #: src/app/App.cpp
 msgid "1:1 size · the capture matches this monitor, so fullscreen is used."
@@ -1306,6 +1335,14 @@ msgid "Same as Frame rate (24-60 fps)"
 msgstr "フレームレートと同じ（24～60fps）"
 
 #: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS"
+msgstr "FPS自動検出"
+
+#: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS (unavailable)"
+msgstr "FPS自動検出（使用不可）"
+
+#: src/ui/SettingsScreen.cpp
 msgid "Not used in audio-only mode."
 msgstr "オーディオ専用モードでは使用しません。"
 
@@ -1317,6 +1354,20 @@ msgstr "P010（HDR）は補間しません。SDRのピクセル形式を選択�
 msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 "画面表示方式を低遅延にする必要があります。VSyncでは元のフレームを表示します。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Opens 1920 × 1080 at 120 Hz to check the game's frame rate, then captures at "
+"60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
+"GPU is fast enough. 120 fps and uncertain games show the original frames. "
+"Rechecked after a signal gap, never while recording."
+msgstr "1920 × 1080の120Hzで開いてゲームのフレームレートを確認し、30・60fpsのゲームは60Hzでキャプチャします。30fpsは60に、60fpsはGPUが十分に速ければ120に補間します。120fpsのゲームや判断できない場合は元のフレームを表示します。信号が途切れて戻ると再確認し、録画中は開き直しません。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+"format. The saved capture settings are used."
+msgstr "FPS自動検出には、非圧縮SDR形式の1920 × 1080 60fpsモードが必要です。保存したキャプチャ設定を使います。"
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -2555,6 +2606,13 @@ msgstr "ドライバー + 既定値"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "既定値"
+
+#, c-format
+#~ msgid ""
+#~ "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+#~ msgstr ""
+#~ "RIFE · 生成 %llu · 遅延 %llu · 処理中のため省略 %llu · GPU %.1f ms（最大 "
+#~ "%.1f）"
 
 #~ msgid "RIFE frame interpolation · late, showing original frames"
 #~ msgstr "RIFEフレーム補間 · 間に合わないため元のフレームを表示"

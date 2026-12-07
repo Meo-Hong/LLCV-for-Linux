@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-05 17:14+0900\n"
+"POT-Creation-Date: 2026-12-07 23:52+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -491,6 +491,10 @@ msgid "LLCV Settings"
 msgstr "LLCV 설정"
 
 #: src/app/App.cpp
+msgid "The capture device could not be reopened at the detected frame rate."
+msgstr "감지한 프레임레이트로 캡처 장치를 다시 열지 못했습니다."
+
+#: src/app/App.cpp
 msgid ""
 "The graphics driver (OpenGL ES) lacks 16-bit textures (EXT_texture_norm16), "
 "so P010 cannot be shown."
@@ -739,6 +743,18 @@ msgid "Turn on RIFE frame interpolation under Settings → Video first"
 msgstr "먼저 설정 → 영상에서 RIFE 프레임 보간을 켜세요"
 
 #: src/app/App.cpp
+msgid "unstable capture input, showing originals"
+msgstr "캡처 입력이 불안정해 원본 표시"
+
+#: src/app/App.cpp
+msgid "no stable frame cadence, showing originals"
+msgstr "일정한 프레임 반복 패턴이 없어 원본 표시"
+
+#: src/app/App.cpp
+msgid "120 Hz capture, showing originals"
+msgstr "120Hz 캡처라 원본 표시"
+
+#: src/app/App.cpp
 msgid "needs Immediate presentation"
 msgstr "화면 표시 방식이 저지연이어야 함"
 
@@ -789,6 +805,21 @@ msgid "RIFE · off (F7)"
 msgstr "RIFE · 꺼짐 (F7)"
 
 #: src/app/App.cpp
+#, c-format
+msgid "RIFE · auto-detect, %d Hz capture"
+msgstr "RIFE · FPS 자동 인식, %dHz 캡처"
+
+#: src/app/App.cpp
+#, c-format
+msgid "not applied (%s)"
+msgstr "적용 안 됨 (%s)"
+
+#: src/app/App.cpp
+#, c-format
+msgid "unavailable (%s)"
+msgstr "사용 불가 (%s)"
+
+#: src/app/App.cpp
 msgid "RIFE · preparing"
 msgstr "RIFE · 준비 중"
 
@@ -804,10 +835,8 @@ msgstr "RIFE · 사용 불가 (%s)"
 
 #: src/app/App.cpp
 #, c-format
-msgid "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
-msgstr ""
-"RIFE · 생성 %llu · 기한 초과 %llu · 처리 중 건너뜀 %llu · GPU %.1f ms (최대 "
-"%.1f)"
+msgid "generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+msgstr "생성 %llu · 기한 초과 %llu · 처리 중 건너뜀 %llu · GPU %.1f ms (최대 %.1f)"
 
 #: src/app/App.cpp
 msgid "1:1 size · the capture matches this monitor, so fullscreen is used."
@@ -1281,6 +1310,14 @@ msgid "Same as Frame rate (24-60 fps)"
 msgstr "프레임레이트와 같게 (24~60fps)"
 
 #: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS"
+msgstr "FPS 자동 인식"
+
+#: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS (unavailable)"
+msgstr "FPS 자동 인식 (사용 불가)"
+
+#: src/ui/SettingsScreen.cpp
 msgid "Not used in audio-only mode."
 msgstr "오디오 전용 모드에서는 사용하지 않습니다."
 
@@ -1292,6 +1329,20 @@ msgstr "P010 (HDR)은 보간하지 않습니다. SDR 픽셀 형식을 선택하�
 msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 "화면 표시 방식이 저지연이어야 합니다. VSync에서는 원본 프레임을 표시합니다."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Opens 1920 × 1080 at 120 Hz to check the game's frame rate, then captures at "
+"60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
+"GPU is fast enough. 120 fps and uncertain games show the original frames. "
+"Rechecked after a signal gap, never while recording."
+msgstr "1920 × 1080 120Hz로 열어 게임의 프레임레이트를 확인한 뒤, 30·60fps 게임은 60Hz로 캡처합니다. 30fps는 60으로, 60fps는 GPU가 충분히 빠르면 120으로 보간합니다. 120fps 게임과 판단하기 어려운 경우는 원본을 보여 줍니다. 신호가 끊겼다 돌아오면 다시 확인하며, 녹화 중에는 다시 열지 않습니다."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+"format. The saved capture settings are used."
+msgstr "FPS 자동 인식에는 비압축 SDR 형식의 1920 × 1080 60fps 모드가 필요합니다. 저장한 캡처 설정을 사용합니다."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -2510,6 +2561,13 @@ msgstr "드라이버 + 기본값"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "기본값"
+
+#, c-format
+#~ msgid ""
+#~ "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+#~ msgstr ""
+#~ "RIFE · 생성 %llu · 기한 초과 %llu · 처리 중 건너뜀 %llu · GPU %.1f ms (최"
+#~ "대 %.1f)"
 
 #~ msgid "RIFE frame interpolation · late, showing original frames"
 #~ msgstr "RIFE 프레임 보간 · 기한 초과, 원본 프레임 표시"

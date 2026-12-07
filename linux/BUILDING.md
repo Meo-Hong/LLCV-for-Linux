@@ -94,8 +94,8 @@ for your password.
 At the end, it prints the package and the install command, for example:
 
 ```text
-Package: /home/user/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.1_amd64.deb
-Install: sudo apt install /home/user/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.1_amd64.deb
+Package: /home/user/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.2_amd64.deb
+Install: sudo apt install /home/user/LLCV-for-Linux/linux/dist/ubuntu-26.04/llcv_2.5.2_amd64.deb
 ```
 
 **5. Install**
@@ -171,7 +171,7 @@ This takes another few minutes. The ARM packages are built without frame
 interpolation.
 
 **Result**: `dist/<distro>-<version>/llcv_<version>~<distro><version>_<arch>.deb`
-(for example `dist/debian-13/llcv_2.5.1_arm64.deb`)
+(for example `dist/debian-13/llcv_2.5.2_arm64.deb`)
 
 **Install.** The folder name is your `ID`-`VERSION_ID`:
 
@@ -243,7 +243,7 @@ build compiles it.
 ./tools/build-rpm.sh
 ```
 
-**Result**: `dist/<distro>-<version>/llcv-2.5.1-1.x86_64.rpm`
+**Result**: `dist/<distro>-<version>/llcv-2.5.2-1.x86_64.rpm`
 (debug packages `llcv-debuginfo` and `llcv-debugsource`, and a source RPM, are
 created too)
 
@@ -273,13 +273,13 @@ makepkg -f
 On x86_64, `makepkg` downloads and builds ncnn for frame interpolation
 (`tools/build-ncnn-static.sh`).
 
-**Result**: `packaging/arch/llcv-2.5.1-1-x86_64.pkg.tar.zst`
+**Result**: `packaging/arch/llcv-2.5.2-1-x86_64.pkg.tar.zst`
 (`./tools/build-package.sh` also copies it to `dist/arch/`)
 
 **Install**
 
 ```sh
-sudo pacman -U llcv-2.5.1-1-*.pkg.tar.zst
+sudo pacman -U llcv-2.5.2-1-*.pkg.tar.zst
 ```
 
 `makepkg -si` installs the dependencies, builds and installs in one step.

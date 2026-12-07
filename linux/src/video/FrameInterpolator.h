@@ -99,9 +99,13 @@ public:
 
     void Configure(bool hud, bool chroma);
     void Reset();
-    GLuint Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs, uint64_t intent);
+    GLuint Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs, uint64_t intent,
+                  int64_t slotUs = 0);
     void NotePresented();
+    void DiscardPair();
+    void MarkPassthrough();
     void ScheduleOriginal(double fps);
+    void ScheduleOriginalAt(int64_t atUs);
     void WaitOriginal();
     void MarkUnsupported();
     void MarkOff();

@@ -1,6 +1,7 @@
 #include "app/ModeSelection.h"
 
 #include <cmath>
+#include <vector>
 
 namespace llcv::app {
 
@@ -58,6 +59,7 @@ int RequestedCaptureFps(const settings::AppSettings& settings) {
 }
 
 int InterpolationFrameRateMilli(const settings::AppSettings& settings) {
+    if (settings.rifeFrameRateMilli == settings::kAutoContentFrameRate) return 60000;
     const auto supported = [](int milli) { return milli >= 23500 && milli <= 60500; };
     if (settings.rifeFrameRateMilli == 0 || supported(settings.rifeFrameRateMilli)) return settings.rifeFrameRateMilli;
     if (settings.capture40Fps) return 40000;
@@ -90,6 +92,30 @@ std::optional<capture::ResolvedMode> ResolveInterpolationMode(const capture::Cap
     request.fpsMilli = best;
     request.allowUnlistedFps = false;
     return capture::ResolveMode(device, request);
+}
+
+std::optional<capture::ResolvedMode> ResolveAutoContentMode(const capture::CaptureDevice& device,
+                                                           const settings::AppSettings& settings, int rate) {
+    capture::ModeRequest request = RequestFromSettings(settings);
+    request.width = 1920;
+    request.height = 1080;
+    request.capture40Fps = false;
+    request.allowUnlistedFps = false;
+    std::vector<capture::PixelFormat> formats;
+    if (request.format) {
+        formats.push_back(*request.format);
+    } else {
+        formats = {capture::PixelFormat::Nv12, capture::PixelFormat::Yuyv, capture::PixelFormat::Uyvy};
+    }
+    for (const capture::PixelFormat format : formats) {
+        if (format == capture::PixelFormat::Mjpeg || format == capture::PixelFormat::P010) continue;
+        request.format = format;
+        for (const int milli : {rate * 1000, rate * 1000000 / 1001}) {
+            request.fpsMilli = milli;
+            if (auto mode = capture::ResolveMode(device, request)) return mode;
+        }
+    }
+    return std::nullopt;
 }
 
 }

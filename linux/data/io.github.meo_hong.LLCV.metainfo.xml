@@ -41,6 +41,15 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.5.2" date="2026-12-07">
+      <description>
+        <p>Follows the Windows LLCV 2.5.2 update.</p>
+        <ul>
+          <li>Auto-detect FPS for frame interpolation finds the game's frame rate and interpolates 30 fps to 60 and 60 fps to 120.</li>
+          <li>The FPS counter shows the game's frame rate, and both rates while generated frames are shown.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.5.1" date="2026-12-05">
       <description>
         <p>Follows the Windows LLCV 2.4.1 to 2.5.1 updates.</p>

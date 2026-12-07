@@ -1,3 +1,20 @@
+llcv (2.5.2) resolute; urgency=medium
+
+  * Follow the Windows LLCV 2.5.2 update for RIFE Vulkan. NVIDIA VFG and VSR
+    items do not apply.
+  * Auto-detect FPS as a capture rate while interpolating: 1080p opens at
+    120 Hz, a stable 30 or 60 fps repeat pattern reopens it at 60 Hz, where
+    30 fps games are interpolated to an even 60 fps (the midpoint takes the
+    new picture's first capture slot) and 60 fps games to 120 fps when the
+    GPU is fast enough. 120 fps, 40 fps and unclear patterns show the
+    original frames. A capture gap of 350 ms or more rechecks at 120 Hz; the
+    capture is never reopened while recording.
+  * The F counter shows the source FPS (picture changes per second, or the
+    detected game FPS) and "source -> shown" while generated frames are
+    displayed. It also samples picture changes while visible.
+
+ -- Meohong <busimh001@gmail.com>  Mon, 07 Dec 2026 12:00:00 +0900
+
 llcv (2.5.1) resolute; urgency=medium
 
   * Follow the Windows LLCV 2.4.1 to 2.5.1 updates. NVIDIA VFG items

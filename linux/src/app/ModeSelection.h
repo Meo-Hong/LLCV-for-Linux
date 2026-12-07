@@ -15,5 +15,7 @@ int RequestedCaptureFps(const settings::AppSettings& settings);
 int InterpolationFrameRateMilli(const settings::AppSettings& settings);
 std::optional<capture::ResolvedMode> ResolveInterpolationMode(const capture::CaptureDevice& device,
                                                              const settings::AppSettings& settings, bool& capture40);
+std::optional<capture::ResolvedMode> ResolveAutoContentMode(const capture::CaptureDevice& device,
+                                                           const settings::AppSettings& settings, int rate);
 
 }

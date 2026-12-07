@@ -42,7 +42,13 @@ void DrawDiagnostics(const std::vector<DiagnosticsLine>& lines, const input::Bin
                      float scale);
 void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position, float alpha, float scale,
                    float topLeftBottom = 0.0f);
-float DrawFpsBadge(double fps, const FontSet& fonts, float scale);
+struct FpsBadgeRates {
+    int detected = 0;
+    int submitted = 0;
+};
+
+FpsBadgeRates FpsBadgeDisplayRates(int detectedTenths, double submittedFps, bool generated);
+float DrawFpsBadge(FpsBadgeRates rates, const FontSet& fonts, float scale);
 void DrawToast(const std::string& text, bool error, float alpha, float scale);
 void DrawCenterNotice(const std::string& title, const std::string& detail, const FontSet& fonts, float scale);
 bool DrawAudioOsd(AudioMeterState& state, const input::Bindings& shortcuts, const FontSet& fonts, float scale);

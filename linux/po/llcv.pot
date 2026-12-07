@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-05 17:14+0900\n"
+"POT-Creation-Date: 2026-12-07 23:53+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -464,6 +464,10 @@ msgid "LLCV Settings"
 msgstr ""
 
 #: src/app/App.cpp
+msgid "The capture device could not be reopened at the detected frame rate."
+msgstr ""
+
+#: src/app/App.cpp
 msgid ""
 "The graphics driver (OpenGL ES) lacks 16-bit textures (EXT_texture_norm16), "
 "so P010 cannot be shown."
@@ -698,6 +702,18 @@ msgid "Turn on RIFE frame interpolation under Settings → Video first"
 msgstr ""
 
 #: src/app/App.cpp
+msgid "unstable capture input, showing originals"
+msgstr ""
+
+#: src/app/App.cpp
+msgid "no stable frame cadence, showing originals"
+msgstr ""
+
+#: src/app/App.cpp
+msgid "120 Hz capture, showing originals"
+msgstr ""
+
+#: src/app/App.cpp
 msgid "needs Immediate presentation"
 msgstr ""
 
@@ -748,6 +764,21 @@ msgid "RIFE · off (F7)"
 msgstr ""
 
 #: src/app/App.cpp
+#, c-format
+msgid "RIFE · auto-detect, %d Hz capture"
+msgstr ""
+
+#: src/app/App.cpp
+#, c-format
+msgid "not applied (%s)"
+msgstr ""
+
+#: src/app/App.cpp
+#, c-format
+msgid "unavailable (%s)"
+msgstr ""
+
+#: src/app/App.cpp
 msgid "RIFE · preparing"
 msgstr ""
 
@@ -763,7 +794,7 @@ msgstr ""
 
 #: src/app/App.cpp
 #, c-format
-msgid "RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
+msgid "generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
 msgstr ""
 
 #: src/app/App.cpp
@@ -1199,6 +1230,14 @@ msgid "Same as Frame rate (24-60 fps)"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS"
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid "Auto-detect FPS (unavailable)"
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
 msgid "Not used in audio-only mode."
 msgstr ""
 
@@ -1208,6 +1247,20 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid "Needs Immediate presentation. With VSync, original frames are shown."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Opens 1920 × 1080 at 120 Hz to check the game's frame rate, then captures at "
+"60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
+"GPU is fast enough. 120 fps and uncertain games show the original frames. "
+"Rechecked after a signal gap, never while recording."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+"format. The saved capture settings are used."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp

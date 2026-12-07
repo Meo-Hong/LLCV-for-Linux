@@ -226,8 +226,8 @@ AppSettings LoadSettings(const std::filesystem::path& path) {
     s.interpolation = ReadEnum(v, "Video.Interpolation", kInterpolation, s.interpolation);
     s.interpolationPlayback = ReadBool(v, "Video.InterpolationPlayback", s.interpolationPlayback);
     s.rifeHud = ReadEnum(v, "Video.RifeHud", kRifeHud, s.rifeHud);
-    s.rifeFrameRateMilli =
-        ReadInt(v, "Video.RifeFrameRateMilli", s.rifeFrameRateMilli, -1, std::numeric_limits<int>::max());
+    s.rifeFrameRateMilli = ReadInt(v, "Video.RifeFrameRateMilli", s.rifeFrameRateMilli,
+                                   kAutoContentFrameRate, std::numeric_limits<int>::max());
     if (s.rifeFrameRateMilli > 0 && (s.rifeFrameRateMilli < 23500 || s.rifeFrameRateMilli > 60500)) {
         s.rifeFrameRateMilli = -1;
     }

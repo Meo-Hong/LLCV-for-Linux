@@ -23,6 +23,7 @@ enum class RifeHud { Off, Luma, LumaChroma };
 enum class FullscreenVideoPosition { Center, TopLeft, Top, TopRight, Left, Right, BottomLeft, Bottom, BottomRight };
 
 inline constexpr const char* kCaptureAudioDisabled = "none";
+inline constexpr int kAutoContentFrameRate = -2;
 inline constexpr int kDeviceFrameOptions[] = {128, 256, 512, 1024};
 inline constexpr int kPcmTargetOptions[] = {10, 15, 20, 25, 30, 40};
 inline constexpr int kSdrWhiteOptions[] = {100, 160, 203, 250, 300};

@@ -291,12 +291,22 @@ void DrawVolumeHud(int volume, bool muted, settings::VolumeHudPosition position,
     ImGui::PopStyleVar();
 }
 
-float DrawFpsBadge(double fps, const FontSet& fonts, float scale) {
-    const int rate = std::isfinite(fps) && fps > 0.0 ? static_cast<int>(std::lround(std::min(fps, 9999.0))) : 0;
-    const std::string label = rate ? std::to_string(rate) + " FPS" : std::string("— FPS");
+FpsBadgeRates FpsBadgeDisplayRates(int detectedTenths, double submittedFps, bool generated) {
+    const auto display = [](double fps) {
+        return std::isfinite(fps) && fps > 0.0 ? static_cast<int>(std::lround(std::min(fps, 9999.0))) : 0;
+    };
+    const int detected = display(detectedTenths / 10.0);
+    return {detected, detected && generated ? display(submittedFps) : 0};
+}
+
+float DrawFpsBadge(FpsBadgeRates rates, const FontSet& fonts, float scale) {
+    const std::string label = rates.submitted
+                                  ? std::to_string(rates.detected) + " → " + std::to_string(rates.submitted)
+                              : rates.detected ? std::to_string(rates.detected) + " FPS"
+                                               : std::string("— FPS");
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     const float margin = 16.0f * scale;
-    const ImVec2 size(104.0f * scale, 34.0f * scale);
+    const ImVec2 size(116.0f * scale, 34.0f * scale);
     const ImVec2 minimum(viewport->WorkPos.x + margin, viewport->WorkPos.y + margin);
     const ImVec2 maximum(minimum.x + size.x, minimum.y + size.y);
     ImDrawList* drawList = ImGui::GetBackgroundDrawList();

@@ -28,6 +28,7 @@
 #include <initializer_list>
 #include <string>
 #include <system_error>
+#include <utility>
 
 namespace llcv::app {
 namespace {
@@ -694,7 +695,9 @@ void App::Update() {
         redrawFrames_ = std::max(redrawFrames_, 1);
     }
 
-    capture_.SetContentSession(screen_ == Screen::Video && diagnosticsVisible_ ? contentSession_ : 0);
+    UpdateAutoCapture();
+    capture_.SetContentSession(screen_ == Screen::Video && (diagnosticsVisible_ || FpsBadgeVisible()) ? contentSession_
+                                                                                                         : 0);
     UpdateStatistics(now);
     UpdateCursor(now);
 
@@ -742,6 +745,8 @@ void App::UpdateStatistics(uint64_t now) {
     }
     statsCapturedBase_ = captured;
     statsPresentedBase_ = presentedFrames_;
+    generatedPresentedRecently_ = generatedPresentedFrames_ > statsGeneratedBase_;
+    statsGeneratedBase_ = generatedPresentedFrames_;
     statsProcessingNsBase_ = processingNs;
     statsProcessingSamplesBase_ = processingSamples;
     latencySumMs_ = 0.0;
@@ -781,6 +786,7 @@ void App::RenderFrame() {
 
     uint64_t frameCaptureNs = 0;
     int64_t frameReadyUs = 0;
+    AutoContentInput autoInput;
     if (newVideoFrame_) {
         newVideoFrame_ = false;
         if (screen_ == Screen::Video) {
@@ -788,6 +794,8 @@ void App::RenderFrame() {
                 renderer_.Upload(*frame);
                 frameCaptureNs = frame->captureNs;
                 frameReadyUs = static_cast<int64_t>(frame->readyNs / 1000);
+                autoInput = {static_cast<int64_t>(frame->captureNs / 1000), frame->contentSequence,
+                             frame->contentComparable, frame->contentSame};
             }
         }
     }
@@ -805,8 +813,9 @@ void App::RenderFrame() {
     const bool sharp = settings_.scalingMode == settings::ScalingMode::Sharp;
     renderer_.SetUpscaling(settings_.upscaling, static_cast<float>(settings_.nisSharpnessPercent) / 100.0f,
                            settings_.cmaaPreserve);
+    bool originalShown = true;
     if (screen_ == Screen::Video && hdrActive_) {
-        if (frameCaptureNs) InterpolateFrame(frameReadyUs);
+        if (frameCaptureNs) InterpolateFrame(frameReadyUs, autoInput);
         renderer_.BeginUiLayer(width, height);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         renderer_.EndUiLayer();
@@ -814,35 +823,63 @@ void App::RenderFrame() {
     } else {
         bool delayOriginal = false;
         if (screen_ == Screen::Video) {
-            const GLuint generated = frameCaptureNs ? InterpolateFrame(frameReadyUs) : 0;
-            if (generated) {
-                renderer_.Draw(width, height, sharp, generated);
+            const InterpolatedFrame interpolated =
+                frameCaptureNs ? InterpolateFrame(frameReadyUs, autoInput) : InterpolatedFrame{};
+            if (interpolated.generated) {
+                renderer_.Draw(width, height, sharp, interpolated.generated);
                 ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-                SDL_GL_SwapWindow(window_);
-                ++presentedFrames_;
-                interpolator_.NotePresented();
-                interpolator_.ScheduleOriginal(interpolationFps_);
-                delayOriginal = true;
+                const int64_t presentUs = static_cast<int64_t>(platform::MonotonicNs() / 1000);
+                const bool admitted = !interpolated.slotUs ||
+                                      video::AdmitVfg120Midpoint(frameReadyUs, presentUs, true, interpolated.slotUs) ==
+                                          video::Vfg120Admission::Midpoint;
+                if (admitted) {
+                    SDL_GL_SwapWindow(window_);
+                    ++presentedFrames_;
+                    interpolator_.NotePresented();
+                    ++generatedPresentedFrames_;
+                    if (interpolated.replacesOriginal) {
+                        autoPacing_.Generated(frameReadyUs, presentUs, interpolated.sourceFps,
+                                              interpolated.captureFps);
+                        originalShown = false;
+                    } else if (interpolated.nativePaced) {
+                        interpolator_.ScheduleOriginalAt(
+                            std::min(presentUs + interpolated.slotUs, frameReadyUs + 2 * interpolated.slotUs - 1000));
+                        delayOriginal = true;
+                    } else {
+                        interpolator_.ScheduleOriginal(interpolationFps_);
+                        delayOriginal = true;
+                    }
+                } else {
+                    autoPacing_.Reset();
+                }
             }
-            renderer_.Draw(width, height, sharp);
+            if (originalShown) {
+                if (interpolated.originalAtUs) {
+                    interpolator_.ScheduleOriginalAt(interpolated.originalAtUs);
+                    delayOriginal = true;
+                }
+                renderer_.Draw(width, height, sharp);
+            }
         } else {
             const ImVec4 background = ui::ToVec4(ui::CurrentPalette().background);
             renderer_.Clear(width, height, background.x, background.y, background.z);
         }
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if (delayOriginal) {
-            video::gl.Flush();
-            interpolator_.WaitOriginal();
+        if (originalShown) {
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            if (delayOriginal) {
+                video::gl.Flush();
+                interpolator_.WaitOriginal();
+            }
         }
     }
-    SDL_GL_SwapWindow(window_);
+    if (originalShown) SDL_GL_SwapWindow(window_);
     lastRenderMs_ = platform::MonotonicMs();
     if (screen_ == Screen::Video) {
         ReportUpscaling();
         if (frameCaptureNs) ReportInterpolation();
     }
 
-    if (frameCaptureNs) {
+    if (frameCaptureNs && originalShown) {
         ++presentedFrames_;
         const uint64_t now = platform::MonotonicNs();
         if (now > frameCaptureNs) {
@@ -947,7 +984,7 @@ void App::DrawCommonOverlays() {
     if (diagnosticsVisible_) {
         ui::DrawDiagnostics(BuildDiagnostics(), settings_.shortcuts, fonts_, scale_);
     } else if (FpsBadgeVisible()) {
-        topLeftBottom = ui::DrawFpsBadge(presentFps_, fonts_, scale_);
+        topLeftBottom = ui::DrawFpsBadge(BadgeRates(now), fonts_, scale_);
     }
     const float hudAlpha = FadeAlpha(now, volumeHudUntilMs_);
     if (hudAlpha > 0.0f) {
@@ -1240,7 +1277,26 @@ bool App::StartSession(std::string& error) {
         }
         interpolationCapture_ = false;
         interpolationCapture40_ = false;
-        if (UsesInterpolationCapture()) {
+        autoContent_ = false;
+        autoFallback_ = 0;
+        autoRejected_ = 0;
+        if (UsesAutoContentCapture()) {
+            if (auto mode = ResolveAutoContentMode(*device, settings_, 120)) {
+                activeMode_ = mode;
+                autoRate_ = 120;
+                autoFallback_ = ResolveAutoContentMode(*device, settings_, 60) ? 60 : 0;
+            } else if ((mode = ResolveAutoContentMode(*device, settings_, 60))) {
+                activeMode_ = mode;
+                autoRate_ = 60;
+                autoRejected_ = 120;
+            }
+            if (activeMode_) {
+                interpolationCapture_ = true;
+                autoContent_ = true;
+                Log("[hdmi-auto] opening capture at %d fps", autoRate_);
+            }
+        }
+        if (!activeMode_ && UsesInterpolationCapture()) {
             bool capture40 = false;
             if (auto mode = ResolveInterpolationMode(*device, settings_, capture40)) {
                 activeMode_ = mode;
@@ -1286,22 +1342,7 @@ bool App::StartSession(std::string& error) {
     }
 
     if (activeMode_) {
-        const auto configure = [&](bool capture40) {
-            capture::CaptureConfig config;
-            config.devicePath = device->id;
-            config.format = activeMode_->format;
-            config.fourcc = activeMode_->fourcc;
-            config.width = activeMode_->width;
-            config.height = activeMode_->height;
-            config.rate = activeMode_->rate;
-            config.capture40Fps = capture40;
-            config.directRate = activeMode_->directRequest;
-            config.exactRate = activeMode_->exactRate;
-            config.colorMatrix = settings_.colorMatrix;
-            config.sdrRange = settings_.sdrRange;
-            config.hdrInput = settings_.hdrInput;
-            return config;
-        };
+        const auto configure = [&](bool capture40) { return CaptureConfigFor(device->id, capture40); };
         switch (settings_.hdrChromaLocation) {
         case settings::HdrChromaLocation::Left: renderer_.SetP010ChromaSiting(video::ChromaSiting::Left); break;
         case settings::HdrChromaLocation::TopLeft: renderer_.SetP010ChromaSiting(video::ChromaSiting::TopLeft); break;
@@ -1310,7 +1351,19 @@ bool App::StartSession(std::string& error) {
         std::string captureError;
         bool started = capture_.Start(configure(interpolationCapture_ ? interpolationCapture40_ : settings_.capture40Fps),
                                       mailbox_, [this] { NotifyFrame(); }, captureError);
+        if (!started && autoContent_ && autoFallback_) {
+            Log("[hdmi-auto] %d fps capture rejected (%s); restoring %d fps", autoRate_, captureError.c_str(),
+                autoFallback_);
+            autoRejected_ = autoRate_;
+            autoRate_ = std::exchange(autoFallback_, 0);
+            activeMode_ = ResolveAutoContentMode(*device, settings_, autoRate_);
+            if (activeMode_) {
+                captureError.clear();
+                started = capture_.Start(configure(false), mailbox_, [this] { NotifyFrame(); }, captureError);
+            }
+        }
         if (!started && interpolationCapture_) {
+            autoContent_ = false;
             Log("[interpolation] 1920x1080 capture failed (%s); retrying with the saved capture settings",
                 captureError.c_str());
             interpolationCapture_ = false;
@@ -1372,6 +1425,10 @@ bool App::StartSession(std::string& error) {
     renderer_.Reset();
     newVideoFrame_ = false;
     presentedFrames_ = 0;
+    generatedPresentedFrames_ = 0;
+    statsGeneratedBase_ = 0;
+    generatedPresentedRecently_ = false;
+    RestartContentSampling();
     statsWindowStartMs_ = 0;
     statsCapturedBase_ = 0;
     statsPresentedBase_ = 0;
@@ -1439,6 +1496,11 @@ void App::StopSession() {
     interpolator_.Reset();
     interpolationNotices_ = {};
     interpolationCapture_ = false;
+    autoContent_ = false;
+    autoCadence_.Reset();
+    autoPacing_.Reset();
+    autoObservedMs_ = 0;
+    autoReason_.clear();
     mailbox_.Reset();
     newVideoFrame_ = false;
     framePending_.store(false, std::memory_order_release);
@@ -1582,6 +1644,71 @@ void App::SetFullscreen(bool fullscreen) {
     fullscreen_ = fullscreen;
     lastMouseMoveMs_ = platform::MonotonicMs();
     if (!fullscreen) ApplyWindowConstraints();
+}
+
+bool App::UsesAutoContentCapture() const {
+    return UsesInterpolationCapture() && settings_.rifeFrameRateMilli == settings::kAutoContentFrameRate &&
+           settings_.pixelFormat != settings::PixelFormatChoice::Mjpeg;
+}
+
+capture::CaptureConfig App::CaptureConfigFor(const std::string& devicePath, bool capture40) const {
+    capture::CaptureConfig config;
+    config.devicePath = devicePath;
+    config.format = activeMode_->format;
+    config.fourcc = activeMode_->fourcc;
+    config.width = activeMode_->width;
+    config.height = activeMode_->height;
+    config.rate = activeMode_->rate;
+    config.capture40Fps = capture40;
+    config.directRate = activeMode_->directRequest;
+    config.exactRate = activeMode_->exactRate;
+    config.colorMatrix = settings_.colorMatrix;
+    config.sdrRange = settings_.sdrRange;
+    config.hdrInput = settings_.hdrInput;
+    config.autoContent = autoContent_;
+    config.rejectedRate = autoRejected_;
+    return config;
+}
+
+bool App::OpenAutoCapture(const capture::CaptureDevice& device) {
+    activeMode_ = ResolveAutoContentMode(device, settings_, autoRate_);
+    if (!activeMode_) return false;
+    std::string error;
+    if (capture_.Start(CaptureConfigFor(device.id, false), mailbox_, [this] { NotifyFrame(); }, error)) return true;
+    Log("[hdmi-auto] %d fps capture failed: %s", autoRate_, error.c_str());
+    return false;
+}
+
+void App::UpdateAutoCapture() {
+    if (!autoContent_ || screen_ != Screen::Video) return;
+    const int rate = capture_.RequestedAutoRate(static_cast<int64_t>(platform::MonotonicNs() / 1000));
+    if (!rate || rate == autoRate_ || recorder_.Busy()) return;
+    const capture::CaptureDevice* device = capture::SelectDevice(captureDevices_, settings_.captureDevice);
+    if (!device) return;
+    Log("[hdmi-auto] reconfigure capture at %d fps", rate);
+    capture_.Stop();
+    autoFallback_ = autoRate_;
+    autoRate_ = rate;
+    autoRejected_ = 0;
+    bool opened = OpenAutoCapture(*device);
+    if (!opened && autoFallback_) {
+        autoRejected_ = autoRate_;
+        autoRate_ = std::exchange(autoFallback_, 0);
+        Log("[hdmi-auto] capture rejected; restoring %d fps", autoRate_);
+        opened = OpenAutoCapture(*device);
+    }
+    interpolator_.Reset();
+    ++interpolationIntent_;
+    autoCadence_.Reset();
+    autoPacing_.Reset();
+    newVideoFrame_ = false;
+    if (opened) {
+        redrawFrames_ = std::max(redrawFrames_, 1);
+        return;
+    }
+    StopSession();
+    errorMessage_ = T("The capture device could not be reopened at the detected frame rate.");
+    EnterSettings();
 }
 
 void App::ApplySwapInterval() {
@@ -2313,16 +2440,94 @@ bool App::UsesInterpolationCapture() const {
            settings_.presentationMode == settings::PresentationMode::Immediate;
 }
 
-GLuint App::InterpolateFrame(int64_t arrivalUs) {
+App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoContentInput& input) {
+    using Slot = video::Vfg120Cadence::Slot;
+    InterpolatedFrame result;
     const bool wanted = settings_.interpolation && settings_.interpolationPlayback &&
                         video::FrameInterpolator::Built() && !settings_.audioOnly;
     if (!wanted) {
         if (interpolator_.Status() != video::InterpolationStatus::Off) interpolator_.MarkOff();
         interpolationIssue_.clear();
-        return 0;
+        autoReason_.clear();
+        autoCadence_.Reset();
+        autoPacing_.Reset();
+        autoObservedMs_ = 0;
+        return result;
     }
     const auto negotiated = capture_.Negotiated();
     interpolationFps_ = negotiated.rate.Fps();
+    const int captureFps = static_cast<int>(std::lround(interpolationFps_));
+    const bool immediate = settings_.presentationMode == settings::PresentationMode::Immediate && immediateSwap_;
+    const bool fullHd = renderer_.ImageWidth() == video::kInterpolationWidth &&
+                        renderer_.ImageHeight() == video::kInterpolationHeight;
+    const bool autoInput60 = autoContent_ && video::UseAutoContentPairing(60, captureFps);
+    const bool eligible = autoInput60 && immediate && fullHd && renderer_.InterpolationEligible();
+    if (eligible != autoEligible_ || autoPlanIntent_ != interpolationIntent_) {
+        autoCadence_.Reset();
+        autoPacing_.Reset();
+    }
+    autoEligible_ = eligible;
+    autoPlanIntent_ = interpolationIntent_;
+    autoPlan_ = {};
+    if (eligible) {
+        if (input.comparable) {
+            autoPlan_ = autoCadence_.Observe(input.same, input.captureUs, input.sequence, captureFps);
+        } else {
+            autoCadence_.Reset();
+        }
+        result.originalAtUs = autoPacing_.Take(autoPlan_, arrivalUs);
+        autoObservedMs_ = platform::MonotonicMs();
+        autoSourceFps_ = autoPlan_.SourceFps();
+    } else {
+        autoPacing_.Reset();
+        autoObservedMs_ = 0;
+    }
+    const bool nativeContent60 =
+        eligible && autoPlan_.SourceFps() == 60 && autoPlan_.slot == Slot::Native;
+    interpolator_.Configure(settings_.rifeHud != settings::RifeHud::Off,
+                            settings_.rifeHud == settings::RifeHud::LumaChroma);
+    if (eligible && !nativeContent60) {
+        interpolationIssue_.clear();
+        switch (autoPlan_.slot) {
+        case Slot::Unlocked:
+        case Slot::UnstableInput:
+        case Slot::Native:
+        case Slot::Hold:
+            interpolator_.DiscardPair();
+            interpolator_.MarkPassthrough();
+            autoReason_ = autoPlan_.slot == Slot::UnstableInput ? T("unstable capture input, showing originals")
+                                                                 : T("no stable frame cadence, showing originals");
+            return result;
+        case Slot::Seed:
+            interpolator_.DiscardPair();
+            [[fallthrough]];
+        case Slot::Start: {
+            autoReason_.clear();
+            const int sourceFps = autoPlan_.SourceFps();
+            const int64_t slotUs = video::VfgAutoMidpointSlotUs(captureFps, sourceFps);
+            result.generated = interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(),
+                                                    renderer_.ImageHeight(), sourceFps, arrivalUs,
+                                                    interpolationIntent_, slotUs);
+            if (result.generated) {
+                result.replacesOriginal = true;
+                result.slotUs = slotUs;
+                result.sourceFps = sourceFps;
+                result.captureFps = captureFps;
+            }
+            return result;
+        }
+        case Slot::Original:
+            autoReason_.clear();
+            return result;
+        }
+    }
+    if (autoContent_ && video::Near120(captureFps)) {
+        interpolationIssue_.clear();
+        autoReason_ = T("120 Hz capture, showing originals");
+        interpolator_.MarkPassthrough();
+        return result;
+    }
+    autoReason_.clear();
     const std::string previousIssue = interpolationIssue_;
     if (settings_.presentationMode != settings::PresentationMode::Immediate) {
         interpolationIssue_ = T("needs Immediate presentation");
@@ -2330,9 +2535,7 @@ GLuint App::InterpolateFrame(int64_t arrivalUs) {
         interpolationIssue_ = T("the driver keeps VSync on");
     } else if (!renderer_.InterpolationEligible()) {
         interpolationIssue_ = T("SDR only");
-    } else if (renderer_.ImageWidth() != video::kInterpolationWidth ||
-               renderer_.ImageHeight() != video::kInterpolationHeight ||
-               !video::InterpolationRateSupported(interpolationFps_)) {
+    } else if (!fullHd || !video::InterpolationRateSupported(interpolationFps_)) {
         interpolationIssue_ = !interpolationCapture_ && UsesInterpolationCapture()
                                   ? T("restart playback (F2, then Start) to capture 1920 × 1080")
                                   : T("needs 1920 × 1080 at 24-60 fps");
@@ -2344,12 +2547,19 @@ GLuint App::InterpolateFrame(int64_t arrivalUs) {
     }
     if (!interpolationIssue_.empty()) {
         interpolator_.MarkUnsupported();
-        return 0;
+        return result;
     }
-    interpolator_.Configure(settings_.rifeHud != settings::RifeHud::Off,
-                            settings_.rifeHud == settings::RifeHud::LumaChroma);
-    return interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(), renderer_.ImageHeight(),
-                                interpolationFps_, arrivalUs, interpolationIntent_);
+    const int64_t slotUs = nativeContent60 ? video::VfgAutoMidpointSlotUs(captureFps, 60) : 0;
+    result.generated = interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(), renderer_.ImageHeight(),
+                                            nativeContent60 ? 60.0 : interpolationFps_, arrivalUs,
+                                            interpolationIntent_, slotUs);
+    if (result.generated && nativeContent60) {
+        result.nativePaced = true;
+        result.slotUs = slotUs;
+        result.sourceFps = 60;
+        result.captureFps = captureFps;
+    }
+    return result;
 }
 
 void App::ReportInterpolation() {
@@ -2382,8 +2592,19 @@ std::string App::InterpolationText() const {
     if (!video::FrameInterpolator::Built()) return T("not in this build");
     if (!settings_.interpolation) return T("Off");
     if (!settings_.interpolationPlayback) return T("RIFE · off (F7)");
-    const auto stats = interpolator_.Stats();
-    const double gpu = stats.gpuJobs ? stats.gpuMsSum / static_cast<double>(stats.gpuJobs) : 0.0;
+    if (autoContent_) {
+        std::string text = Format(T("RIFE · auto-detect, %d Hz capture"), autoRate_);
+        if (interpolator_.Status() == video::InterpolationStatus::Unsupported) {
+            return text + " · " + Format(T("not applied (%s)"), interpolationIssue_.c_str());
+        }
+        if (interpolator_.Status() == video::InterpolationStatus::Failed) {
+            return text + " · " + Format(T("unavailable (%s)"), interpolator_.Detail().c_str());
+        }
+        if (!autoReason_.empty()) return text + " · " + autoReason_;
+        if (AutoSourceFps() == 30) text += " · 30→60 fps";
+        if (AutoSourceFps() == 60) text += " · 60→120 fps";
+        return text + " · " + InterpolationStatsText();
+    }
     switch (interpolator_.Status()) {
     case video::InterpolationStatus::Off:
     case video::InterpolationStatus::Pending: return T("RIFE · preparing");
@@ -2395,16 +2616,42 @@ std::string App::InterpolationText() const {
     case video::InterpolationStatus::Late:
     case video::InterpolationStatus::Busy: break;
     }
-    return Format(T("RIFE · generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"),
+    return "RIFE · " + InterpolationStatsText();
+}
+
+std::string App::InterpolationStatsText() const {
+    const auto stats = interpolator_.Stats();
+    const double gpu = stats.gpuJobs ? stats.gpuMsSum / static_cast<double>(stats.gpuJobs) : 0.0;
+    return Format(T("generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"),
                   static_cast<unsigned long long>(stats.generated), static_cast<unsigned long long>(stats.late),
                   static_cast<unsigned long long>(stats.busy), gpu, stats.gpuMsMax);
 }
 
+int App::AutoSourceFps() const {
+    const uint64_t now = platform::MonotonicMs();
+    return autoObservedMs_ && now - autoObservedMs_ <= 250 ? autoSourceFps_ : 0;
+}
+
 void App::ToggleDiagnostics() {
+    const bool badgeWasVisible = FpsBadgeVisible();
     diagnosticsVisible_ = !diagnosticsVisible_;
     if (!diagnosticsVisible_) return;
     audio_.ResetMinimum();
+    if (!badgeWasVisible) RestartContentSampling();
+}
+
+void App::RestartContentSampling() {
     if (++contentSession_ == 0) ++contentSession_;
+}
+
+ui::FpsBadgeRates App::BadgeRates(uint64_t nowMs) const {
+    const bool requested = settings_.interpolation && settings_.interpolationPlayback;
+    const bool generated = requested && generatedPresentedRecently_;
+    int detected = capture_.ContentRateTenths(nowMs);
+    if (const int source = AutoSourceFps(); requested && (source == 30 || source == 60 || source == 120)) {
+        detected = source * 10;
+    }
+    return ui::FpsBadgeDisplayRates(detected, presentFps_, generated);
 }
 
 bool App::FpsBadgeVisible() const {
@@ -2414,6 +2661,7 @@ bool App::FpsBadgeVisible() const {
 void App::ToggleFpsBadge() {
     if (screen_ != Screen::Video) return;
     const bool visible = !FpsBadgeVisible();
+    if (visible && !diagnosticsVisible_) RestartContentSampling();
     if (visible) diagnosticsVisible_ = false;
     redrawFrames_ = std::max(redrawFrames_, 1);
     if (settings_.showFpsBadge == visible) return;

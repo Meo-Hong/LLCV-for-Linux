@@ -3,6 +3,7 @@
 #include "capture/FrameMailbox.h"
 #include "capture/V4l2Devices.h"
 #include "diagnostics/ContentFrameRateMonitor.h"
+#include "video/HdmiAutoCaptureProbe.h"
 #include "video/MjpegDecoder.h"
 #include "video/VideoColor.h"
 
@@ -11,6 +12,7 @@
 #include <cstdint>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -30,6 +32,8 @@ struct CaptureConfig {
     video::MatrixOverride colorMatrix = video::MatrixOverride::Auto;
     video::RangeOverride sdrRange = video::RangeOverride::Auto;
     video::HdrInput hdrInput = video::HdrInput::Auto;
+    bool autoContent = false;
+    int rejectedRate = 0;
 };
 
 enum class CaptureState { Stopped, Streaming, Reconnecting };
@@ -91,6 +95,8 @@ public:
     void SetRawFrameSink(RawFrameSink* sink) { sink_.store(sink, std::memory_order_release); }
     void SetContentSession(uint32_t session) { contentSession_.store(session, std::memory_order_release); }
     int ContentRateTenths(uint64_t nowMs) const;
+    int RequestedAutoRate(int64_t nowUs) const;
+    int DetectedAutoRate() const { return detectedAutoRate_.load(std::memory_order_relaxed); }
 
 private:
     struct MappedBuffer {
@@ -107,6 +113,7 @@ private:
     bool FillFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame);
     void TrackSequence(uint32_t sequence);
     void ObserveContent(const VideoFrame& frame);
+    void MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame);
     void SetStatus(std::string message);
 
     CaptureConfig config_;
@@ -125,6 +132,13 @@ private:
     diagnostics::ContentFrameRateMonitor contentMonitor_;
     std::atomic<uint32_t> contentSession_{0};
     std::atomic<uint64_t> contentSample_{0};
+    std::optional<video::HdmiAutoCaptureProbe> probe_;
+    video::Vfg120FrameMatch frameMatch_;
+    int connectedRate_ = 0;
+    int64_t previousArrivalUs_ = 0;
+    int64_t signalResumeUs_ = 0;
+    std::atomic<int> detectedAutoRate_{0};
+    std::atomic<uint64_t> pendingAutoRate_{0};
     std::thread thread_;
     std::atomic<bool> stopping_{false};
     std::atomic<CaptureState> state_{CaptureState::Stopped};

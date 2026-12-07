@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 
@@ -322,6 +323,17 @@ bool V4l2Capture::OpenDevice(std::string& error) {
         std::lock_guard<std::mutex> lock(mutex_);
         negotiated_ = negotiated;
     }
+    connectedRate_ = static_cast<int>(std::lround(negotiated.rate.Fps()));
+    frameMatch_.Reset();
+    previousArrivalUs_ = 0;
+    signalResumeUs_ = 0;
+    detectedAutoRate_.store(0, std::memory_order_relaxed);
+    pendingAutoRate_.store(0, std::memory_order_release);
+    if (config_.autoContent && video::VfgAutoCaptureRate(connectedRate_)) {
+        probe_.emplace(connectedRate_, config_.rejectedRate);
+    } else {
+        probe_.reset();
+    }
     diagnostics::Log("[capture] %s streaming %dx%d %s @ %s fps, %u buffers, %s %s %s (bytesperline %u)",
                      config_.devicePath.c_str(), negotiated.width, negotiated.height,
                      PixelFormatName(negotiated.format), FormatRate(negotiated.rate).c_str(),
@@ -404,17 +416,85 @@ bool V4l2Capture::Requeue(uint32_t index) {
 }
 
 void V4l2Capture::ObserveContent(const VideoFrame& frame) {
+    const int64_t arrival = static_cast<int64_t>(frame.captureNs / 1000);
     const uint32_t session = contentSession_.load(std::memory_order_acquire);
     if (session != observedSession_) {
         contentMonitor_.Reset();
         observedSession_ = session;
     }
-    if (!session) return;
-    const int rate = contentMonitor_.Observe(frame, static_cast<int64_t>(frame.captureNs / 1000), contentSequence_);
-    const uint64_t sample = (uint64_t{session & 0xffffu} << 48) |
-                            (uint64_t{static_cast<uint32_t>(platform::MonotonicMs())} << 16) |
-                            static_cast<uint16_t>(rate + 1);
-    contentSample_.store(sample, std::memory_order_release);
+    bool wantsPicture = false;
+    if (probe_) {
+        if (previousArrivalUs_ && arrival - previousArrivalUs_ >= video::HdmiAutoCaptureProbe::kSignalGapUs) {
+            signalResumeUs_ = arrival;
+        }
+        previousArrivalUs_ = arrival;
+        probe_->OnFrame(arrival, signalResumeUs_);
+        wantsPicture = probe_->WantsPicture(arrival);
+    }
+    if (wantsPicture || session) {
+        const int rate =
+            contentMonitor_.Observe(frame, arrival, contentSequence_, video::Near120(connectedRate_) ? 4u : 1u);
+        if (wantsPicture) {
+            probe_->OnPicture(arrival, contentSequence_, contentMonitor_.LastSame(), contentMonitor_.LastComparable());
+        }
+        if (session) {
+            const uint64_t sample = (uint64_t{session & 0xffffu} << 48) |
+                                    (uint64_t{static_cast<uint32_t>(platform::MonotonicMs())} << 16) |
+                                    static_cast<uint16_t>(rate + 1);
+            contentSample_.store(sample, std::memory_order_release);
+        }
+    }
+    if (!probe_) return;
+    detectedAutoRate_.store(probe_->DetectedRate(), std::memory_order_relaxed);
+    const int requested = probe_->RequestedRate();
+    if (requested || pendingAutoRate_.load(std::memory_order_relaxed)) {
+        pendingAutoRate_.store(requested ? (static_cast<uint64_t>(arrival) << 8) | static_cast<unsigned>(requested) : 0,
+                               std::memory_order_release);
+    }
+}
+
+int V4l2Capture::RequestedAutoRate(int64_t nowUs) const {
+    const uint64_t pending = pendingAutoRate_.load(std::memory_order_acquire);
+    return pending && nowUs - static_cast<int64_t>(pending >> 8) < diagnostics::ContentFrameRateMonitor::kMaxGapUs
+               ? static_cast<int>(pending & 255)
+               : 0;
+}
+
+void V4l2Capture::MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame) {
+    using Layout = video::Vfg120FrameMatch::Layout;
+    size_t rows = static_cast<size_t>(config_.height);
+    size_t rowBytes = static_cast<size_t>(config_.width);
+    Layout layout = Layout::Rgb;
+    switch (config_.format) {
+    case PixelFormat::Nv12:
+        rows += rows / 2;
+        layout = Layout::Nv12;
+        break;
+    case PixelFormat::Yuyv:
+        rowBytes *= 2;
+        layout = Layout::Yuy2;
+        break;
+    case PixelFormat::Uyvy:
+        rowBytes *= 2;
+        layout = Layout::Uyvy;
+        break;
+    case PixelFormat::Bgr24:
+    case PixelFormat::Rgb24: rowBytes *= 3; break;
+    case PixelFormat::Bgr32:
+        rowBytes *= 4;
+        layout = Layout::Bgrx;
+        break;
+    case PixelFormat::Mjpeg:
+    case PixelFormat::P010: return;
+    }
+    bool same = false;
+    if (!frameMatch_.Observe(static_cast<const uint8_t*>(buffers_[index].data), bytesUsed, bytesPerLine_, rowBytes,
+                             rows, same, layout)) {
+        frameMatch_.Reset();
+        return;
+    }
+    frame.contentComparable = true;
+    frame.contentSame = same;
 }
 
 int V4l2Capture::ContentRateTenths(uint64_t nowMs) const {
@@ -474,6 +554,10 @@ bool V4l2Capture::DrainAndPublish() {
             frame.readyNs = readyNs;
             frame.sequence = latest.sequence;
             frame.sourceFormat = config_.format;
+            frame.contentSequence = contentSequence_;
+            frame.contentComparable = false;
+            frame.contentSame = false;
+            if (probe_ && video::Near60(connectedRate_)) MatchRawFrame(latest.index, latest.bytesused, frame);
             const video::ColorSpec color = frame.color;
             const uint64_t captureNs = frame.captureNs;
             if (mailbox_->Publish()) counters_.replaced.fetch_add(1, std::memory_order_relaxed);

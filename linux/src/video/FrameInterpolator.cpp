@@ -140,8 +140,17 @@ void FrameInterpolator::NotePresented() {
     ++impl_->stats.presented;
 }
 
+void FrameInterpolator::DiscardPair() {
+    impl_->history = false;
+}
+
+void FrameInterpolator::MarkPassthrough() {
+    impl_->history = false;
+    status_ = InterpolationStatus::Late;
+}
+
 GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fps, int64_t arrivalUs,
-                                 uint64_t intent) {
+                                 uint64_t intent, int64_t slotUs) {
     auto& s = *impl_;
     s.Collect();
     if (s.failedIntent == intent) {
@@ -230,7 +239,7 @@ GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fp
         const auto step = rife_test::PlanInputHistory(s.previousArrival, arrivalUs,
                                                       static_cast<int>(std::lround(fps)), s.history);
         s.previousArrival = arrivalUs;
-        const int64_t deadline = arrivalUs + HalfFrameUs(fps);
+        const int64_t deadline = slotUs > 0 ? arrivalUs + slotUs - 1000 : arrivalUs + HalfFrameUs(fps);
         const auto kind = rife_test::CanGeneratePair(step.pairReady, NowUs(), deadline)
                               ? rife_vulkan::JobKind::Generate
                               : rife_vulkan::JobKind::HistoryOnly;
@@ -261,6 +270,10 @@ GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fp
 
 void FrameInterpolator::ScheduleOriginal(double fps) {
     impl_->originalAtUs = NowUs() + HalfFrameUs(fps);
+}
+
+void FrameInterpolator::ScheduleOriginalAt(int64_t atUs) {
+    impl_->originalAtUs = atUs;
 }
 
 void FrameInterpolator::WaitOriginal() {
