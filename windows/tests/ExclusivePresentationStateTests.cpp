@@ -22,6 +22,16 @@ int main() {
     using llcv::presentation::Mode;
     {
         using namespace llcv::presentation;
+        for (auto mode : {Mode::AllowTearing, Mode::ExclusiveFullscreen, Mode::VSync, Mode::Compatibility}) {
+            Check(PreferIndependentFlip(mode, true, true, false, false, false) == (mode == Mode::AllowTearing),
+                  "only foreground low latency fullscreen requests topmost");
+            Check(!PreferIndependentFlip(mode, false, true, false, false, false) &&
+                  !PreferIndependentFlip(mode, true, false, false, false, false) &&
+                  !PreferIndependentFlip(mode, true, true, true, false, false) &&
+                  !PreferIndependentFlip(mode, true, true, false, true, false) &&
+                  !PreferIndependentFlip(mode, true, true, false, false, true),
+                  "windowed, inactive, minimized, blocked or interpolating viewers release topmost");
+        }
         Check(VfgPresentationBlock(Mode::VSync,120,144,true,true)==VfgBlock::AutoDisplay &&
               VfgPresentationBlock(Mode::VSync,120,119,true,true)==VfgBlock::None &&
               VfgPresentationBlock(Mode::VSync,120,120,false,true)==VfgBlock::SyncUnavailable,
@@ -142,8 +152,20 @@ int main() {
         recovery.ObserveRequest(false, 4);
         Check(!recovery.OriginalOnly(),"disabling VFG clears the recovery delay");
         admission.Bypass();
-        Check(admission.Wait(1)==S_OK && !admission.Enabled(),
+        Check(!admission.TryResume() && admission.Wait(1)==S_OK && !admission.Enabled() &&
+              admission.Ready() && !admission.WaitHandle(),
               "fallback admission does not block ordinary VSync playback");
+        Check(SetEvent(signal) && admission.TryResume() && admission.Enabled() &&
+              admission.Ready() && !admission.WaitHandle() && admission.Poll()==S_OK &&
+              VfgPresentationBlock(Mode::VSync,60,120,admission.Enabled())==VfgBlock::None,
+              "the first real signal restores VFG and grants admission without waiting twice");
+        admission.Presented();
+        Check(!admission.TryResume() && !admission.Ready() && admission.Poll()==S_FALSE,
+              "the recovery signal admits just one presentation");
+        admission.Bypass();
+        admission.Reset();
+        Check(!admission.TryResume() && !admission.Enabled() && admission.Ready(),
+              "a removed waitable object cannot restore presentation pacing");
     }
     for (Mode mode : {Mode::AllowTearing, Mode::VSync, Mode::Compatibility,
                       Mode::ExclusiveFullscreen})

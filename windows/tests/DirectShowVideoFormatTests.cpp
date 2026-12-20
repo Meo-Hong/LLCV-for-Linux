@@ -107,6 +107,86 @@ void TestUnavailableVsrRatePreference() {
               format,nullptr,true,nullptr,false,nullptr,{1,60},nullptr,true)) &&
           fps==60 && format==VideoPixelFormat::Yuy2 && pin.attemptedRates==std::vector<int>{60},
           "automatic format fallback chooses the same highest rate as the settings picker");
+
+    const auto cappedAuto=[&] {
+        pin.attemptedRates.clear();
+        return ConfigureVideoPin(&pin,1920,1080,60,VideoPixelFormat::Nv12,bytes,stride,fps,
+            format,nullptr,false,nullptr,false,nullptr,{1,60});
+    };
+    pin.modes={{30},{50},{60},{120}};
+    Check(SUCCEEDED(cappedAuto()) && fps==60 && pin.attemptedRates==std::vector<int>{60},
+          "VSR capped Auto prefers the listed 60 fps mode");
+    pin.rejectedRate=60;
+    Check(SUCCEEDED(cappedAuto()) && fps==50 && pin.attemptedRates==std::vector<int>({60,50}),
+          "VSR capped Auto can try a lower mode when the driver rejects 60");
+    pin.modes={{120}};
+    Check(FAILED(cappedAuto()) && pin.attemptedRates.empty(),
+          "VSR capped Auto does not attempt a 120-only mode");
+}
+
+void TestSlowCaptureDefaults() {
+    using namespace llcv::video;
+    FakeVideoPin pin;
+    pin.echoAcceptedFormat = true;
+    DWORD bytes = 0;
+    UINT32 stride = 0;
+    int fps = 0;
+    VideoPixelFormat format{};
+    const auto open = [&](VideoPixelFormat wanted = VideoPixelFormat::Auto, int rate = 120,
+                          bool exact = false) {
+        pin.attemptedRates.clear();
+        return ConfigureVideoPin(&pin, 1920, 1080, rate, wanted, bytes, stride, fps, format, nullptr, exact);
+    };
+    FakeVideoPin::Mode slow{10}, fast{60};
+    fast.subtype = MEDIASUBTYPE_YUY2;
+    fast.imageBytes = 1920 * 1080 * 2;
+    pin.modes = {slow, fast};
+    Check(SUCCEEDED(open()) && fps == 60 && format == VideoPixelFormat::Yuy2,
+          "automatic prefers raw 60 to NV12 10");
+    auto previewOnly = fast;
+    previewOnly.subtype = MEDIASUBTYPE_UYVY;
+    for (auto recordable : {slow, fast}) {
+        recordable.fps = 30;
+        pin.modes = {previewOnly, recordable};
+        Check(SUCCEEDED(open()) && fps == 30 && format == PixelFormatFromSubtype(recordable.subtype),
+              "automatic rate selection must not silently disable recording for faster UYVY");
+        Check(SUCCEEDED(open(VideoPixelFormat::Auto, 60, true)) && fps == 60 &&
+              format == VideoPixelFormat::Uyvy, "an explicit rate can still select UYVY");
+        Check(SUCCEEDED(open(VideoPixelFormat::Uyvy)) && fps == 60 &&
+              format == VideoPixelFormat::Uyvy, "explicit UYVY stays available");
+    }
+    pin.modes = {previewOnly, slow};
+    pin.rejectedRate = 10;
+    Check(SUCCEEDED(open()) && format == VideoPixelFormat::Uyvy && fps == 60,
+          "automatic can still fall back to UYVY when the driver rejects NV12");
+    pin.rejectedRate = 0;
+    pin.modes = {slow, fast};
+    Check(SUCCEEDED(open(VideoPixelFormat::Nv12)) && fps == 10, "never change explicit format");
+    Check(SUCCEEDED(open(VideoPixelFormat::Auto, 10, true)) && fps == 10, "keep explicit 10");
+    pin.modes[0].fps = 60;
+    pin.modes[1].fps = 120;
+    Check(SUCCEEDED(open()) && fps == 60 && format == VideoPixelFormat::Nv12,
+          "retain NV12 preference at 60 even when another raw format offers 120");
+    pin.modes = {slow};
+    pin.modes[0].maximumFps = 60;
+    Check(SUCCEEDED(open()) && fps == 60 && pin.attemptedRates == std::vector<int>{60},
+          "120 preset honors 60 in range instead of 10 fps default");
+    pin.rejectedRate = 60;
+    Check(SUCCEEDED(open()) && fps == 10 && pin.attemptedRates == std::vector<int>({60,10}),
+          "native driver default retained after failed range request");
+    Check(FAILED(open(VideoPixelFormat::Auto, 60, true)) && pin.attemptedRates == std::vector<int>{60},
+          "rejected explicit 60 must not fall back to 10");
+    pin.rejectedRate = 0;
+    fast.subtype = MEDIASUBTYPE_MJPG;
+    pin.modes = {slow, fast};
+    Check(SUCCEEDED(open()) && fps == 10 && format == VideoPixelFormat::Nv12,
+          "compressed capture remains opt-in even on slow raw modes");
+    Check(FasterMjpegRate(ProbePixelFormats(&pin,1920,1080)) == 60 &&
+          FasterMjpegRate({{VideoPixelFormat::Nv12,10},{VideoPixelFormat::Uyvy,60},{VideoPixelFormat::Mjpeg,60}}) == 60 &&
+          !FasterMjpegRate({{VideoPixelFormat::Uyvy,60},{VideoPixelFormat::Mjpeg,60}}) &&
+          !FasterMjpegRate({{VideoPixelFormat::Nv12,60},{VideoPixelFormat::Mjpeg,120}}) &&
+          !FasterMjpegRate({{VideoPixelFormat::Nv12,30},{VideoPixelFormat::Mjpeg,30}}),
+          "suggest MJPEG only when raw modes are slow and MJPEG is faster");
 }
 
 void TestPixelFormatHelpers() {
@@ -292,6 +372,18 @@ void TestChangingDriverCapabilities() {
           "successful negotiation returns to requested 120 after recovery");
     pin.modes = {{60}}; pin.rejectedRate = 60;
     Check(FAILED(configure()), "all rejected modes return failure rather than false success");
+    pin.rejectedRate=0;
+    pin.echoAcceptedFormat=true;
+    for (int fps : {24,25,30,40,48,50,60,75}) {
+        pin.modes={{0}};
+        pin.modes[0].minimumInterval=pin.modes[0].maximumInterval=(10'000'000LL+fps/2)/fps;
+        const auto rates=ProbePixelFormats(&pin,1920,1080);
+        Check(rates.size()==1 && HasRate(rates,fps),"an interval-only mode is visible exactly once");
+        Check(SUCCEEDED(configure()) && actualFps==fps,"Auto can open an interval-only mode");
+        Check(SUCCEEDED(ConfigureVideoPin(&pin,1920,1080,fps,VideoPixelFormat::Nv12,
+            bytes,stride,actualFps,actualFormat,nullptr,true)) && actualFps==fps,
+            "the listed interval is selectable without forcing");
+    }
     pin.modes.clear();
     Check(FAILED(configure()) && pin.references == 1, "empty capabilities fail without COM leak");
     std::puts("Capability replay: 1000 seeded normal/reduced/partial/failure/recovery cycles passed;");
@@ -1456,6 +1548,7 @@ int main(int argc, char** argv) {
     if (argc == 2 && std::string(argv[1]) == "--stress") return RunVideoLayoutStress();
     TestPixelFormatHelpers();
     TestAutoFpsCaptureRetry();
+    TestSlowCaptureDefaults();
     TestUnavailableVsrRatePreference();
     TestVideoInfo2Details();
     TestColorMetadataMerge();

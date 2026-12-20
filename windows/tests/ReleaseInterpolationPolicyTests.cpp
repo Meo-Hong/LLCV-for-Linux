@@ -7,6 +7,7 @@
 #include "video/PlaybackGpu.h"
 #include "ui/SettingsView.h"
 #include "ui/SettingsDialogControls.h"
+#include "ui/RifeShutdownWait.h"
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
@@ -16,7 +17,28 @@
 #include "settings/TestProfile.h"
 #endif
 
+#include "video/PresentationPolicy.h"
+
 using namespace llcv::rife_test;
+static_assert([] {
+    using namespace llcv::presentation;
+    for (auto mode : {Mode::AllowTearing, Mode::VSync, Mode::ExclusiveFullscreen, Mode::Compatibility})
+        for (bool native : {false,true}) for (bool tearing : {false,true}) for (bool exclusive : {false,true}) {
+            const bool full=UseFullVfgResultSlot(native,mode,tearing,exclusive);
+            if (VfgResultDeadlineUs(0,8333,full)!=(native && mode==Mode::AllowTearing && tearing && !exclusive ? 8333 : 7333)) return false;
+        }
+    return true;
+}());
+static_assert(RifeAutoDeadlineUs(100000,60,8333)==CompletionDeadlineUs(100000,100400,60,false));
+static_assert(RifeAutoDeadlineUs(100000,30,16666)==115666);
+static_assert(RifeAutoDeadlineUs(100000,60,8000)==108000);
+static_assert(VfgResultDeadlineUs(100000,8333,true)==108333);
+static_assert(VfgResultDeadlineUs(100000,8333,false)==107333);
+static_assert(VfgResultDeadlineUs(100000,16666,true)==115666);
+static_assert(VfgAutoDeadlineUs(100000,0)==107333);
+static_assert(VfgAutoDeadlineUs(100000,16666)==115666);
+static_assert(llcv::video::AutoOriginalTargetUs(100000,106000,8333)==114333);
+static_assert(llcv::video::AutoOriginalTargetUs(100000,108330,8333)==115666);
 static_assert(!CanGeneratePair(false, 100, 120) &&
               !CanGeneratePair(true, 120, 120) &&
               !CanGeneratePair(true, 121, 120) && CanGeneratePair(true, 119, 120));
@@ -29,6 +51,24 @@ static_assert(SharedFenceProgress(2,2)==SharedFenceState::Ready);
 static_assert(SharedFenceProgress(UINT64_MAX,2)==SharedFenceState::DeviceRemoved);
 static_assert(!VulkanStartupExpired(1,kVulkanStartupLimitUs));
 static_assert(VulkanStartupExpired(1,kVulkanStartupLimitUs+1));
+constexpr bool CheckRifeShutdownChoices() {
+    using namespace llcv::rife_shutdown;
+    int prompts=0, attempts=0;
+    const auto prompt=[&]{++prompts;return true;};
+    if (WaitForCleanup([](DWORD){return WAIT_OBJECT_0;},prompt)!=Action::Join || prompts)
+        return false;
+    if (WaitForCleanup([](DWORD){return WAIT_FAILED;},prompt)!=Action::Join || prompts)
+        return false;
+    if (WaitForCleanup([](DWORD delay){return delay ? WAIT_TIMEOUT : WAIT_OBJECT_0;},prompt)!=Action::Join ||
+        prompts!=1) return false;
+    if (WaitForCleanup([](DWORD){return WAIT_TIMEOUT;},prompt)!=Action::ForceExit ||
+        prompts!=2) return false;
+    return WaitForCleanup([&](DWORD delay) {
+        if (++attempts==1) return delay==kFirstPromptMs ? WAIT_TIMEOUT : WAIT_FAILED;
+        return delay==kWaitAgainMs ? WAIT_OBJECT_0 : WAIT_TIMEOUT;
+    }, [&]{++prompts; return prompts>3;})==Action::Join && prompts==3 && attempts==2;
+}
+static_assert(CheckRifeShutdownChoices());
 constexpr bool CheckVfgInputReuse() {
     VfgInputCache cache;
     if(!cache.NeedsCopy(0,1)||!cache.NeedsCopy(1,2))return false;
@@ -264,6 +304,31 @@ static int CheckPlaybackGpuHardware() {
 }
 
 int main(int argc, char** argv){
+    // A skipped submission still needs an exact reference. Simulate recycling
+    // the driver's memory immediately when its last sample reference drops.
+    struct Sample final : IUnknown {
+        unsigned releases = 0;
+        uint8_t pixel = 42;
+        HRESULT STDMETHODCALLTYPE QueryInterface(REFIID,void**) override { return E_NOINTERFACE; }
+        ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
+        ULONG STDMETHODCALLTYPE Release() override { pixel=0; ++releases; return 0; }
+    };
+    for(bool submitted:{false,true}){
+        Sample s;
+        uint8_t saved=0;
+        {
+            CaptureReference ref;
+            ref.copy={&saved,&s.pixel,1,1,1};
+            ref.TakeSample(&s);
+            if(s.releases || saved)return 1;
+            if(submitted){
+                ref.Finish();
+                ref.Finish();
+                if(s.releases!=1 || saved!=42)return 1;
+            }
+        }
+        if(s.releases!=1 || saved!=42)return 1;
+    }
     if (argc == 2 && std::strcmp(argv[1], "--playback-gpu") == 0) return CheckPlaybackGpuHardware();
     std::vector<llcv::video_gpu::Adapter> adapters{{L"intel", L"Integrated", {}}, {L"rtx", L"Discrete", {}}};
     if (llcv::video_gpu::Find(adapters, L"rtx") != &adapters[1] ||

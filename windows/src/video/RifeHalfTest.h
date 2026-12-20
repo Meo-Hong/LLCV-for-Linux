@@ -1,5 +1,5 @@
 #pragma once
-// Private, profile-isolated test build only. No persisted settings keys.
+// Shared playback interface for bundled interpolation and diagnostic builds.
 #include <windows.h>
 #include <d3d11.h>
 #include <atomic>
@@ -10,6 +10,8 @@
 #include <string>
 #include <string_view>
 #include "video/RifeHistoryPolicy.h"
+#include "video/InterpolationTimingPolicy.h"
+#include "video/Vfg120Cadence.h"
 #include "video/VfgGpuProbe.h"
 #ifdef LLCV_INTERPOLATION_RELEASE
 #include "video/VfgRuntimeInstall.h"
@@ -63,7 +65,6 @@ constexpr bool SupportsInput(Scale mode,int width,int height){
     if(IsVfg(mode))return (width==1920&&height==1080)||(width==2560&&height==1440)||(width==3840&&height==2160);
     return SupportedSize(width,height);
 }
-constexpr int64_t CompletionDeadlineUs(int64_t arrival,int64_t submitted,int fps,bool quality){return quality?submitted+200000:fps>0?arrival+500000/fps:arrival;}
 constexpr size_t ScaleIndex(Scale s){for(size_t i=0;i<Scales.size();++i)if(Scales[i]==s)return i;return 0;}
 #ifdef LLCV_RIFE_TRAJECTORY
 #ifdef LLCV_RIFE_UHD_PROBE
@@ -260,6 +261,27 @@ inline bool vfgTryCapturePacing=false;
 enum class VfgInputTrial { Default, Fixed, Reuse };
 inline VfgInputTrial vfgInputTrial=VfgInputTrial::Default;
 #endif
+// A stack-scoped transfer; submitted work never retains CPU sample pointers.
+// Early returns (including a skipped pair) still advance the exact reference.
+struct CaptureReference {
+    video::FrameReferenceCopy copy;
+private:
+    IUnknown* sample = nullptr;
+public:
+    CaptureReference() = default;
+    CaptureReference(const CaptureReference&) = delete;
+    CaptureReference& operator=(const CaptureReference&) = delete;
+    // Consume the caller's existing reference, without an extra AddRef.
+    void TakeSample(IUnknown* input) noexcept {
+        if (copy.dst) sample = input;
+        else input->Release();
+    }
+    void Finish() noexcept {
+        copy.Commit();
+        if (sample) { sample->Release(); sample = nullptr; }
+    }
+    ~CaptureReference() { Finish(); }
+};
 class Half {
     struct Impl;
     std::unique_ptr<Impl> impl_;
@@ -291,14 +313,15 @@ public:
     ID3D11VideoProcessorInputView* Submit(ID3D11Device*,ID3D11DeviceContext*,
         ID3D11VideoDevice*,ID3D11VideoContext*,ID3D11VideoProcessor*,
         ID3D11VideoProcessorEnumerator*,ID3D11Texture2D*,int width,int height,int fps,int64_t arrivalUs,
-        unsigned vfg120Multiplier = 0, int64_t vfgAutoSlotUs = 0);
+        unsigned vfg120Multiplier = 0, int64_t vfgAutoSlotUs = 0, bool fullVfgWait = false,
+        CaptureReference* reference = nullptr);
 #ifdef LLCV_RIFE_OPTIONAL
     void DiscardAutoPair();
     void WaitAutoOriginal(int64_t target);
     ID3D11VideoProcessorInputView* TakeVfgSecondThird(ID3D11VideoProcessorEnumerator*);
 #endif
     void ScheduleOriginalSlot(int fps,int64_t arrival);
-    void WaitOriginalSlot(int fps);
+    void WaitOriginalSlot(int fps, bool precise = false);
 #ifdef LLCV_VFG_PACING_DIAGNOSTIC
     void BeginVfgPacingSample(int64_t arrival,int width,int height,int fps) noexcept;
     void RecordVfgPacingDecision(int64_t arrival);

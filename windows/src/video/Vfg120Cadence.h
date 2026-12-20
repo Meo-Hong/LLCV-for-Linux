@@ -1,5 +1,6 @@
 #pragma once
 
+#include "video/InterpolationTimingPolicy.h"
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -13,9 +14,6 @@
 
 namespace llcv::video {
 
-constexpr bool Near120(int hz) { return hz == 119 || hz == 120; }
-constexpr bool Near60(int hz) { return hz == 59 || hz == 60; }
-constexpr int VfgAutoCaptureRate(int fps) { return Near120(fps) ? 120 : Near60(fps) ? 60 : 0; }
 constexpr bool UseAutoContentPairing(int autoCaptureRate, int connectedFps) {
     return autoCaptureRate == 60 && Near60(connectedFps);
 }
@@ -24,31 +22,18 @@ constexpr bool SupportsVfg120Size(int width,int height) {
            (width==3840 && height==2160);
 }
 
-// Every automatic midpoint owns the first capture slot, including 30->60:
-// its second 120 Hz slot holds the previous image rather than accepting a late one.
-constexpr int64_t kVfgCaptureSlotUs=1'000'000/120;
-constexpr int64_t VfgAutoMidpointSlotUs(int captureFps, int sourceFps) {
-    const int rate=VfgAutoCaptureRate(captureFps);
-    return rate && (sourceFps==30 || sourceFps==60) ? 1'000'000/(std::max)(rate,2*sourceFps) : 0;
-}
-enum class Vfg120Admission { Midpoint, Expired, Cancelled };
-constexpr Vfg120Admission AdmitVfg120Midpoint(int64_t arrival,int64_t now,bool sameIntent,
-                                             int64_t slotUs=kVfgCaptureSlotUs) {
-    if(!sameIntent)return Vfg120Admission::Cancelled;
-    return arrival>0 && now>=arrival && now-arrival<slotUs
-        ? Vfg120Admission::Midpoint : Vfg120Admission::Expired;
-}
-
 // The first capture of a new original opens its display group.
 class Vfg120Cadence {
 public:
-    enum class Slot { Unlocked, UnstableInput, Native, Seed, Start, Original, Hold };
+    enum class Slot { Unlocked, UnstableInput, Native, Seed, Start, Original, Hold, Still, Prime };
     struct Plan {
         Slot slot = Slot::Unlocked;
         unsigned repeats = 0;
         bool pairedOriginal = false;
         int captureRate = 120;
-        constexpr int SourceFps() const { return repeats ? captureRate / static_cast<int>(repeats) : 0; }
+        // A speculative endpoint needs a timebase, but is not a detected FPS.
+        constexpr int InputFps() const { return repeats ? captureRate / static_cast<int>(repeats) : 0; }
+        constexpr int SourceFps() const { return slot == Slot::Prime ? 0 : InputFps(); }
     };
 
     void Reset() { *this = {}; }
@@ -105,7 +90,7 @@ public:
         if (!contiguous) {
             // Never count the gap as a repeat. Keep the rate estimate, not
             // the endpoint: the first identifiable change must seed a new pair.
-            if (!locked_) ForgetContent();
+            if (!locked_ || resumeRepeat_) ForgetContent();
             run_ = 1;
             haveBoundary_ = pacedGroup_ = false;
             return {Slot::Original, locked_, false, rate};
@@ -114,33 +99,59 @@ public:
     }
 
 private:
+    static constexpr unsigned kStillRun = 13;
+    static constexpr unsigned kLockVotes = 10;
+
     Plan ObservePicture(bool same, bool allowLock) {
         if (same) {
-            if (run_ < 13 && ++run_ == 13) { ForgetContent(); run_=13; }
+            if (run_ < kStillRun && ++run_ == kStillRun) {
+                // Carry only a rate hint, never votes or a pre-pause endpoint.
+                // The 120 Hz HDMI probe must always use full acquisition.
+                const auto hint = captureRate_ == 60 && !misses_ ? locked_ : 0;
+                ForgetContent();
+                resumeRepeat_ = hint;
+                run_ = kStillRun;
+            }
+            if (captureRate_ == 60 && run_ == kStillRun) return {Slot::Still, 0, false, captureRate_};
+            // Keep the primed 30 fps endpoint through its one expected duplicate.
+            // Never pace this capture: no midpoint has been submitted yet.
+            if (resumeMatches_ == 1 && run_ <= resumeRepeat_)
+                return {Slot::Original, 0, false, captureRate_};
             if (!locked_) return {};
             if (pacedGroup_ && locked_ == 4 && (run_ == 2 || run_ == 4))
                 return {Slot::Hold, locked_, false, captureRate_};
             return {Slot::Original, locked_, pacedGroup_ && run_==1+locked_/2, captureRate_};
         }
         const unsigned length = haveBoundary_ ? run_ : 0;
-        const auto prior = locked_;
+        const auto prior = resumeMatches_ == 1 ? resumeRepeat_ : locked_;
         if (length) {
             runs_[voteIndex_] = length;
             voteIndex_ = (voteIndex_ + 1) % runs_.size();
-            if (locked_) {
+            if (resumeRepeat_) {
+                // The first matching interval only primes. The second can
+                // generate. Require consecutive matches until full confidence.
+                if (length != resumeRepeat_) {
+                    locked_ = resumeRepeat_ = resumeMatches_ = 0;
+                } else {
+                    ++resumeMatches_;
+                    if (resumeMatches_ >= 2) locked_ = length;
+                    if (resumeMatches_ == kLockVotes) resumeRepeat_ = resumeMatches_ = 0;
+                }
+            } else if (locked_) {
                 misses_ = length == locked_ ? 0 : misses_ + 1;
                 if (misses_ >= 2 || std::count(runs_.begin(), runs_.end(), locked_) < 8) {
                     locked_ = 0;
                     misses_ = 0;
                 }
             }
-            if (allowLock && !locked_ && (length == 1 || length == 2 || (length == 4 && captureRate_==120)) &&
-                std::count(runs_.begin(), runs_.end(), length) >= 10)
+            if (allowLock && !locked_ && !resumeRepeat_ && (length == 1 || length == 2 || (length == 4 && captureRate_==120)) &&
+                std::count(runs_.begin(), runs_.end(), length) >= kLockVotes)
                 locked_ = length;
         }
         haveBoundary_ = true;
         run_ = 1;
         pacedGroup_ = locked_ > 1 && length == locked_ && prior == locked_;
+        if (resumeMatches_ == 1) return {Slot::Prime, resumeRepeat_, false, captureRate_};
         if (!locked_) return {};
         if (locked_ == 1) {
             if(captureRate_==60&&(length!=1||prior!=1))return {Slot::Seed,locked_,false,captureRate_};
@@ -150,7 +161,7 @@ private:
     }
 
     void ForgetContent() {
-        runs_ = {}; voteIndex_ = 0; run_ = 1; locked_ = misses_ = 0;
+        runs_ = {}; voteIndex_ = 0; run_ = 1; locked_ = misses_ = resumeRepeat_ = resumeMatches_ = 0;
         haveBoundary_ = pacedGroup_ = false;
     }
     struct Stamp { uint64_t sequence = 0; int64_t arrival = 0; };
@@ -160,6 +171,7 @@ private:
     int64_t arrival_ = 0;
     uint64_t sequence_ = 0;
     unsigned run_ = 1, locked_ = 0, misses_ = 0;
+    unsigned resumeRepeat_ = 0, resumeMatches_ = 0;
     bool haveBoundary_ = false, pacedGroup_ = false, interrupted_ = false;
     int captureRate_ = 120;
 };
@@ -174,17 +186,32 @@ public:
         originalAt_=0;
         if (AdmitVfg120Midpoint(arrival,present,true,VfgAutoMidpointSlotUs(captureFps,fps))
             !=Vfg120Admission::Midpoint) return;
-        originalAt_=present+500'000/fps;
+        originalAt_=present+HalfFrameUs(fps);
     }
     int64_t Take(const Vfg120Cadence::Plan& plan, int64_t arrival) {
         if (plan.slot==Vfg120Cadence::Slot::Hold) return 0;
         const auto target=originalAt_;
         Reset();
         if (!plan.pairedOriginal || arrival<=0 || target<=arrival) return 0;
-        return (std::min)(target, arrival+1'000'000/plan.captureRate-1'000);
+        return (std::min)(target, arrival+1'000'000/plan.captureRate-kOriginalReserveUs);
     }
 private:
     int64_t originalAt_=0;
+};
+
+// Borrowed until Commit; the caller keeps the capture sample alive and commits
+// before the next comparison. Skip padding exactly as in the immediate path.
+struct FrameReferenceCopy {
+    uint8_t* dst = nullptr;
+    const uint8_t* src = nullptr;
+    size_t pitch = 0, width = 0, rows = 0;
+    void Commit() noexcept {
+        if (!dst) return;
+        if (pitch == width) std::memcpy(dst, src, rows * width);
+        else for (size_t r = 0; r < rows; ++r)
+            std::memcpy(dst + r * width, src + r * pitch, width);
+        *this = {};
+    }
 };
 
 // Compare adjacent captures. Accumulating sub-threshold chroma steps against
@@ -195,13 +222,15 @@ public:
     void Reset() { primed_ = false; }
 
     bool Observe(const uint8_t* data, size_t size, size_t pitch, size_t rowBytes,
-                 size_t rows, bool& same, Layout layout = Layout::Rgb) {
+                 size_t rows, bool& same, Layout layout = Layout::Rgb,
+                 FrameReferenceCopy* pending = nullptr) {
         same = false;
         if (!data || !pitch || !rowBytes || !rows || pitch < rowBytes || rows > size / pitch ||
             (layout == Layout::Nv12 && (rows % 3 || rowBytes % 2)) ||
             ((layout == Layout::Bgrx || layout == Layout::Yuy2 || layout == Layout::Uyvy) && rowBytes % 4))
             return false;
-        if (primed_ && rows == rows_ && rowBytes == rowBytes_ && pitch == pitch_ && layout == layout_) {
+        if (primed_ && rows == rows_ && rowBytes == rowBytes_ && pitch == pitch_ && layout == layout_ &&
+            !VisibleChange(data, pitch, rowBytes, rows, layout)) {
             same = true;
             if (layout == Layout::Bgrx) {
                 for (size_t r = 0; r < rows && same; ++r)
@@ -215,15 +244,32 @@ public:
         if (!same) {
             try { reference_.resize(rows * rowBytes); }
             catch (const std::bad_alloc&) { Reset(); return false; }
-            if (pitch == rowBytes) std::memcpy(reference_.data(), data, rows * rowBytes);
-            else for (size_t r = 0; r < rows; ++r)
-                std::memcpy(reference_.data() + r * rowBytes, data + r * pitch, rowBytes);
+            FrameReferenceCopy copy{reference_.data(),data,pitch,rowBytes,rows};
+            if (pending) *pending = copy;
+            else copy.Commit();
         }
         rows_ = rows; rowBytes_ = rowBytes; pitch_ = pitch; layout_ = layout; primed_ = true;
         return true;
     }
 
 private:
+    // A difference can prove motion, never a repeat. Probe only visible
+    // bytes (luma for YUV), then retain the full comparison on a miss.
+    bool VisibleChange(const uint8_t* data, size_t pitch, size_t width, size_t rows, Layout layout) const {
+        const size_t height = layout == Layout::Nv12 ? rows / 3 * 2 : rows;
+        const size_t step = (width / 4) & ~size_t{3};
+        if (!step || height < 4) return false;
+        const size_t offset = layout == Layout::Uyvy ? 1 : 0;
+        for (size_t part : {2u, 3u, 1u}) {
+            const size_t y = (height / 4) * part;
+            const auto* a = data + y * pitch + offset;
+            const auto* b = reference_.data() + y * width + offset;
+            if (a[2*step] != b[2*step] || a[step] != b[step] || a[3*step] != b[3*step])
+                return true;
+        }
+        return false;
+    }
+
     bool SameYuv(const uint8_t* data, size_t pitch, size_t width, size_t rows, Layout layout) {
         const size_t yRows = layout == Layout::Nv12 ? rows / 3 * 2 : 0;
         const auto* ref = reference_.data();

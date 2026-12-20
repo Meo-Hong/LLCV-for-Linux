@@ -28,15 +28,99 @@ void TestStartupWaitBoundary() {
     std::puts("Startup boundary: 20001 timestamps x pre/post input states passed.");
 }
 
+static void TestPcmInputPlan() {
+    for (bool surround : {false, true}) for (bool multi : {false, true})
+    for (bool stereo : {false, true}) for (bool reject : {false, true})
+    for (bool cleanupFails : {false, true}) {
+        PcmInputPlan plan{surround};
+        int attempts=0, removals=0, stereoQueries=0;
+        const auto hr=plan.Connect([&](bool preferMulti) -> HRESULT {
+            ++attempts;
+            const auto found=plan.FindPin(preferMulti,
+                [&] { return multi ? S_OK : VFW_E_TYPE_NOT_ACCEPTED; },
+                [&] { ++stereoQueries; return stereo ? S_OK : VFW_E_TYPE_NOT_ACCEPTED; });
+            if (FAILED(found)) return found;
+            if ((plan.downmix || plan.surround) && reject) return VFW_E_CANNOT_CONNECT;
+            return S_OK;
+        }, [&](HRESULT failure) {
+            if (failure != VFW_E_CANNOT_CONNECT) std::abort();
+            ++removals;
+            return cleanupFails ? E_FAIL : S_OK;
+        });
+        const bool retry=!surround && multi && reject;
+        const bool useStereo=!surround && (!multi || (retry && !cleanupFails));
+        if (SUCCEEDED(hr) != ((multi && !reject) || (useStereo && stereo)) ||
+            (SUCCEEDED(hr) && plan.downmix != (multi && !surround && !reject)) ||
+            attempts!=1+int(retry && !cleanupFails) || removals!=int(retry) ||
+            stereoQueries!=int(useStereo)) std::abort();
+    }
+    std::puts("PCM: 32 input selection, fallback and cleanup cases passed.");
+}
+
+void TestCaptureStartupRetry() {
+    using namespace llcv::capture;
+    enum Case { External, AlreadyRunning, NoDeviceId, AccessDenied, Cancelled, RepeatedFailure, Internal };
+    for (Case scenario : {External, AlreadyRunning, NoDeviceId, AccessDenied, Cancelled, RepeatedFailure, Internal}) {
+        CaptureStartup session;
+        if (scenario==AlreadyRunning) session.Started();
+        int attempts=0, waits=0;
+        const auto open=[&](const std::wstring& video, const std::wstring& audio,
+                            bool internal, CaptureOpen& opening) {
+            if (++attempts==1) {
+                if (!video.empty() || !audio.empty() || internal) std::abort();
+                if (scenario!=NoDeviceId) opening.videoId=L"device";
+                opening.internalAudio=scenario==Internal;
+                if (!opening.internalAudio) opening.audioId=L"line";
+                opening.DriverFailure(scenario==AccessDenied ? E_ACCESSDENIED : E_FAIL);
+                return false;
+            }
+            if (video!=L"device" || internal!=(scenario==Internal) ||
+                audio!=(internal ? L"" : L"line") || waits!=1) std::abort();
+            opening.DriverFailure(E_FAIL);
+            return scenario!=RepeatedFailure;
+        };
+        const bool result=session.Run({}, {}, open, [&]{ ++waits; return scenario!=Cancelled; });
+        const bool success = scenario==External || scenario==Internal;
+        const bool retried = success || scenario==RepeatedFailure;
+        if (result!=success || attempts!=1+int(retried) ||
+            waits!=int(retried || scenario==Cancelled)) std::abort();
+        if (scenario==RepeatedFailure) {
+            attempts=0;
+            session.Run({}, {}, open, [&]{ ++waits; return false; });
+            if (attempts!=1 || waits!=1) std::abort();
+        }
+    }
+}
+
+void TestVideoOnlyReconnect() {
+    unsigned attempts=0;
+    const auto connect=[&]() -> HRESULT { return ++attempts==1 ? E_FAIL : S_OK; };
+    {
+        CapturePlaybackSession session;
+        if (session.ConnectAudio(connect)!=E_FAIL || session.ConnectAudio(connect)!=S_OK ||
+            attempts!=2) std::abort(); // A transient audio error alone is not consent.
+        session.videoOnlyAccepted=true;
+        if (session.ConnectAudio(connect)!=S_FALSE || session.ConnectAudio(connect)!=S_FALSE ||
+            attempts!=2) std::abort(); // No new input or prompt on a 60/120 Hz reconnect.
+    }
+    CapturePlaybackSession restarted;
+    if (restarted.ConnectAudio(connect)!=S_OK || attempts!=3) std::abort();
+}
+
 void TestInvalidHdrOutputStartup() {
     const auto saved = g_settings;
     g_settings.pixelFormat = VideoPixelFormat::P010;
     g_settings.presentationMode = PresentationMode::Compatibility;
     for (bool force : {false, true}) {
         g_settings.forceHdr10 = force;
+        g_captureGraphStopped=true;
+        g_captureGraphCompleted=true;
+        g_captureVideoRejected=true;
+        g_captureAudioRejected=true;
         // The startup guard returns before COM, device enumeration or graph creation.
         if (UnifiedCaptureRenderLoop(nullptr) || g_captureFailureHr != DXGI_ERROR_UNSUPPORTED ||
-            !g_hdrFailureDetail.load()) std::abort();
+            !g_hdrFailureDetail.load() || g_captureGraphStopped || g_captureGraphCompleted ||
+            g_captureVideoRejected || g_captureAudioRejected) std::abort();
         DirectD3D11Renderer renderer;
         if (renderer.initialize(nullptr, 1920, 1080, 60, VideoPixelFormat::P010, true) !=
                 DXGI_ERROR_UNSUPPORTED || renderer.device || renderer.swapChain) std::abort();
@@ -242,23 +326,17 @@ void Test40FpsSettingsIntegration() {
     SettingsDialogState state;
     state.frameRateCombo=CreateWindowW(L"COMBOBOX",L"",WS_CHILD|CBS_DROPDOWNLIST,
         0,0,180,100,parent,nullptr,GetModuleHandleW(nullptr),nullptr);
-    state.capture40Check=CreateWindowW(L"BUTTON",L"40fps",WS_CHILD|BS_AUTOCHECKBOX,
-        0,110,180,32,parent,nullptr,GetModuleHandleW(nullptr),nullptr);
     state.pixelFormats={{VideoPixelFormat::Nv12,120}};
-    SendMessageW(state.frameRateCombo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"120fps"));
-    SendMessageW(state.frameRateCombo,CB_SETCURSEL,0,0);
-    for (int i=0;i<20;++i) {
-        const bool checked=i%2==0;
-        SendMessageW(state.capture40Check,BM_SETCHECK,checked?BST_CHECKED:BST_UNCHECKED,0);
-        UpdateVideoCapabilityStatus(&state);
-        Require((IsWindowEnabled(state.frameRateCombo)!=FALSE)==!checked &&
-            SendMessageW(state.frameRateCombo,CB_GETCURSEL,0,0)==0,
-            "async capability refresh preserves 40fps override and normal selection");
-    }
+    const auto row=SendMessageW(state.frameRateCombo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(L"40 fps (forced)"));
+    SendMessageW(state.frameRateCombo,CB_SETITEMDATA,row,llcv::settings::kForced40Fps);
+    SendMessageW(state.frameRateCombo,CB_SETCURSEL,row,0);
+    UpdateVideoCapabilityStatus(&state);
+    Require(IsWindowEnabled(state.frameRateCombo) &&
+        SelectedCaptureFrameRate(&state)==llcv::settings::kForced40Fps,
+        "capability refresh preserves the forced choice and keeps the picker enabled");
     state.videoModesPending=true;
     UpdateVideoCapabilityStatus(&state);
-    Require(!IsWindowEnabled(state.frameRateCombo) && !IsWindowEnabled(state.capture40Check),
-        "mode query gates both normal and 40fps selectors");
+    Require(!IsWindowEnabled(state.frameRateCombo),"mode query gates the FPS picker");
     DestroyWindow(parent);
 }
 
@@ -1129,6 +1207,9 @@ int main(int argc, char** argv) {
     if(argc==2 && std::string(argv[1])=="--recording-audio-device-switch") return recording_audio_switch_test::Run(false);
     if(argc==2 && std::string(argv[1])=="--recording-audio-input-boundaries") return recording_audio_switch_test::Run(true);
 #endif
+    TestPcmInputPlan();
+    TestVideoOnlyReconnect();
+    TestCaptureStartupRetry();
     TestInvalidHdrOutputStartup();
     if (argc == 2 && std::string(argv[1]) == "--transition-stress") return RunTransitionStress(false);
     if (argc == 2 && std::string(argv[1]) == "--transition-faults") return RunTransitionStress(true);

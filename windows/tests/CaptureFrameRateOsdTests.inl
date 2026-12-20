@@ -111,7 +111,7 @@ static void TestVfgRecoveryOsd() {
     };
     Require(observe(Status::Active) == Status::Active, "initial VFG ON notice appears");
     for (auto temporary : {VfgBlock::SyncRecovering, VfgBlock::AwaitingCadence,
-            VfgBlock::UnstableInput, VfgBlock::Native120}) {
+            VfgBlock::UnstableInput, VfgBlock::Native120, VfgBlock::Still}) {
         Require(!observe(Status::Unsupported, temporary) && !observe(Status::Active),
                 "temporary VFG playback neither reports unavailable nor announces recovery");
     }
@@ -130,10 +130,16 @@ static void TestVfgRecoveryOsd() {
     for (auto language : {UiLanguage::Korean, UiLanguage::English}) {
         g_settings.uiLanguage = language;
         const bool en = IsEnglishUi();
+        g_vfgPresentationBlock = VfgBlock::SyncRecovering;
         status = Status::Unsupported;
         const auto text = BuildRuntimeOsdText(1920, 1080);
         Require(text.find(en ? L"Original · VSync recovering" : L"원본 재생 · VSync 복구 중") != std::wstring::npos,
                 "Tab distinguishes temporary VSync recovery from an unsupported mode");
+        g_vfgPresentationBlock = VfgBlock::Still;
+        const auto paused = BuildRuntimeOsdText(1920, 1080);
+        Require(paused.find(en ? L"Still picture · original" : L"정지 화면 · 원본 재생") != std::wstring::npos &&
+                paused.find(StateLabel(true, Status::Unsupported, en)) == std::wstring::npos,
+                "still pictures are not unsupported interpolation modes");
         status = Status::Failed;
         const auto error = BuildRuntimeOsdText(1920, 1080);
         Require(error.find(StateLabel(true, Status::Failed, en)) != std::wstring::npos,
@@ -151,6 +157,32 @@ static void TestVfgRecoveryOsd() {
 
 static void TestCaptureFrameRateOsd() {
     TestRuntimeVideoColorOsd();
+    {
+        using llcv::presentation_ui::PresentTearing;
+        const auto savedSettings=g_settings;
+        const auto savedOutput=g_videoOutputState.exchange({});
+        g_settings.audioOnly=false;
+        g_settings.presentationMode=PresentationMode::AllowTearing;
+        for (const auto language : {UiLanguage::Korean, UiLanguage::English}) {
+            g_settings.uiLanguage=language;
+            const std::wstring mode=IsEnglishUi()?L"Low latency":L"저지연";
+            const auto check = [&](PresentTearing tearing, const wchar_t* suffix) {
+                g_videoOutputState.store({false,tearing});
+                const auto osd=BuildRuntimeOsdText(1920,1080);
+                Require(osd.find(mode+suffix+L"\n")!=std::wstring::npos,
+                    "the diagnostic display row reports the last Present tearing flag independently of the mode");
+            };
+            check(PresentTearing::Unknown,L"");
+            check(PresentTearing::On,IsEnglishUi()?L" · Tearing on":L" · Tearing 켜짐");
+            check(PresentTearing::Off,IsEnglishUi()?L" · Tearing off":L" · Tearing 꺼짐");
+            g_videoOutputState.store({true});
+            const auto transitioning=BuildRuntimeOsdText(1920,1080);
+            Require(transitioning.find(IsEnglishUi()?L"Exclusive fullscreen\n":L"독점 전체화면\n")!=std::wstring::npos,
+                "entering exclusive clears the previous windowed Present status");
+        }
+        g_videoOutputState=savedOutput;
+        g_settings=savedSettings;
+    }
 #if defined(LLCV_RIFE_TEST) && defined(LLCV_RIFE_OPTIONAL)
     TestVfgRecoveryOsd();
 #endif
@@ -166,7 +198,7 @@ static void TestCaptureFrameRateOsd() {
     const uint64_t sessionBits = uint64_t(static_cast<uint16_t>(g_contentSession.load())) << 48;
     g_contentSample = sessionBits | (uint64_t(100) << 16) | 301;
     Require(ContentRateTenths(100) == 300 && ContentRateTenths(1700) == -1, "content rate expires without input");
-    Require(FpsBadgeRates(100).detected == 30, "FPS badge uses the original-frame sample");
+    Require(FpsBadgeContentRateTenths(100) == 300, "FPS badge uses the original-frame sample");
     using llcv::overlay_ui::FpsBadge;
     wchar_t badgeLabel[24]{};
     struct BadgeCase { int source; double submitted; bool generated; const wchar_t* expected; };
@@ -180,6 +212,41 @@ static void TestCaptureFrameRateOsd() {
         FpsBadge::FormatLabel(badgeLabel, FpsBadge::DisplayRates(source, submitted, generated));
         Require(std::wstring_view(badgeLabel) == expected, "FPS badge uses only the active interpolation arrow and measured rates");
     }
+    {
+        llcv::overlay_ui::FpsBadgeCadence cadence;
+        uint64_t now=1000;
+        uint32_t session=1;
+        uint64_t intent=1;
+        const auto prepare=[&](int detected,int source) { return cadence.Prepare(now,detected*10,source,session,intent); };
+        const auto submitWindow=[&](int source,unsigned frames,bool generated) {
+            Require(prepare(source,source).detected==source,"submission window starts on the active source");
+            cadence.Presented(now,false);
+            const auto start=now;
+            for (unsigned i=1;i<=frames;++i) {
+                now=start+500'000ull*i/frames;
+                prepare(source,source);
+                cadence.Presented(now,generated && i%2==1);
+            }
+        };
+        submitWindow(60,60,true);
+        Require(prepare(60,60)==FpsBadge::Rates{60,120},"home menu measures 60 to 120");
+        Require(prepare(30,30)==FpsBadge::Rates{30,0},"returning to Zelda discards the previous menu's 120 FPS");
+        submitWindow(30,30,true);
+        Require(prepare(30,30)==FpsBadge::Rates{30,60},"Zelda measures its own 30 to 60 submissions");
+        Require(prepare(30,60)==FpsBadge::Rates{30,0},"fixed 60 capture of repeated 30 fps cannot claim 30 to 120");
+        submitWindow(60,58,true);
+        Require(prepare(60,60)==FpsBadge::Rates{60,116},"misses leave the actual measured output instead of a nominal 2x");
+        ++intent;
+        Require(prepare(60,60)==FpsBadge::Rates{60,0},"changing interpolation clears the prior measuring window");
+        submitWindow(60,60,true);
+        now+=250'000;
+        Require(prepare(60,60)==FpsBadge::Rates{60,0},"return after a pause cannot reuse the old FPS");
+        submitWindow(30,15,false);
+        Require(prepare(30,30)==FpsBadge::Rates{30,0},"original-only recovery does not show a generated FPS");
+        submitWindow(60,60,true);
+        ++session;
+        Require(prepare(60,60)==FpsBadge::Rates{60,0},"a newly opened badge never reuses the old session");
+    }
     g_contentSample = (sessionBits ^ (1ull << 48)) | (uint64_t(100) << 16) | 301;
     Require(ContentRateTenths(100) == -1, "previous Tab session never leaks its estimate");
     const auto savedCaptureName = g_activeCaptureDeviceName;
@@ -189,7 +256,7 @@ static void TestCaptureFrameRateOsd() {
     const int savedConfigured = g_videoConfiguredFps.load();
     const double savedInputFps = g_osdInputFps.load();
     const double savedPresentFps = g_osdPresentFps.load();
-    const bool savedExclusive = g_videoExclusiveActive.load();
+    const auto savedOutput = g_videoOutputState.load();
     const bool savedHdr = g_hdrOutputActive.load();
     const int savedHdrDisplay = g_hdrDisplayState.load();
 
@@ -351,7 +418,7 @@ static void TestCaptureFrameRateOsd() {
     g_videoConfiguredFps = savedConfigured;
     g_osdInputFps = savedInputFps;
     g_osdPresentFps = savedPresentFps;
-    g_videoExclusiveActive = savedExclusive;
+    g_videoOutputState = savedOutput;
     g_hdrOutputActive = savedHdr;
     g_hdrDisplayState = savedHdrDisplay;
     std::printf("Capture FPS OSD: %u CPU-only bilingual layouts; max height %.1f / %.1f.\n",

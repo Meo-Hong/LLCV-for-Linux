@@ -5,7 +5,7 @@
 A low-latency Windows viewer for video and audio from HDMI capture devices.
 Use it to play console games without OBS, or listen in audio-only mode.
 
-**[Download](https://github.com/seria-aa/LowLatencyCaptureViewer/releases/latest)** · [User guide](docs/USAGE.md) · [Release notes](docs/release-notes-v2.5.2.md) · [한국어](README.md)
+**[Download](https://github.com/seria-aa/LowLatencyCaptureViewer/releases/latest)** · [User guide](docs/USAGE.md) · [Release notes](docs/release-notes-v2.5.6.md) · [한국어](README.md)
 
 <br>
 
@@ -17,13 +17,17 @@ Use it to play console games without OBS, or listen in audio-only mode.
 
 <br>
 
-## What's new in 2.5.2
+## What's new in 2.5.6
 
-**Auto-detect FPS** rechecks 60 Hz and 120 Hz when the HDMI signal changes. At 60 Hz it can interpolate 30→60 or 60→120 fps; at 120 Hz it plays originals. RIFE Vulkan also supports auto detection on eligible capture.
+Stereo (automatic) mixes 5.1 and 7.1 PCM into stereo for playback and recording, so center-channel dialogue reaches both speakers. Stereo input plays unchanged.
 
-**F** shows the original FPS and, while generated frames are submitted, the output rate (for example `60 → 120`). **NVIDIA VSR** recovers more reliably after toggling or returning to the viewer and saves its capture rate (up to 60 fps) separately.
+With Auto-detect FPS and 60 Hz capture, interpolation resumes sooner when a still scene returns to its previous 30 or 60 fps.
 
-[2.5.2 release notes](docs/release-notes-v2.5.2.md) · [Previous releases](https://github.com/seria-aa/LowLatencyCaptureViewer/releases)
+LLCV retries the same device once after certain connection errors at startup and shows a warning if video plays without incoming audio data.
+
+With both pixel format and frame rate set to Auto, LLCV favors formats that support higher capture rates up to 60 fps.
+
+[2.5.6 release notes](docs/release-notes-v2.5.6.md) · [Previous releases](https://github.com/seria-aa/LowLatencyCaptureViewer/releases)
 
 <br>
 
@@ -79,7 +83,7 @@ These are the default keys; change them under **Guide & logs**.
 - Dark/light themes, fullscreen, window size locking, volume controls/playback mute, Korean/English UI
 
 HDR10 needs compatible hardware and an HDR display; ASIO needs its driver.
-LPCM 5.1 requires multichannel capture and Shared output.
+Discrete 5.1 output requires multichannel capture and WASAPI Shared.
 
 VSR depends on GPU/driver support and may add latency. HDR screenshots are saved as SDR.
 See the [feature requirements](docs/USAGE.md#compatibility-and-feature-requirements).

@@ -56,7 +56,9 @@ A fresh configuration starts at 1920 x 1080. The selected
 resolution is saved and does not change when the settings or viewer window is
 moved to another monitor.
 
-Auto pixel format prefers uncompressed NV12, followed by YUY2, then UYVY/HDYC. Every NV12,
+With both controls on Auto, LLCV prefers the faster of NV12 and YUY2 up to 60 fps.
+NV12 wins ties and is preferred if both support at least 60 fps. If neither works,
+LLCV tries UYVY/HDYC, which does not support recording. Every NV12,
 YUY2, UYVY/HDYC, P010, MJPEG, RGB24 and XRGB (RGB32) format reported by the device at the selected resolution
 is listed regardless of performance. **MJPEG (compressed
 compatibility)** is never chosen by Auto and must be selected explicitly.
@@ -69,7 +71,7 @@ reordering make a consistently low-latency path difficult to guarantee.
 ## RGB24 and XRGB (RGB32)
 
 Manually select RGB SDR when the device advertises it at the chosen resolution/FPS.
-Auto retains NV12 → YUY2 → UYVY/HDYC priority.
+Auto does not select RGB input.
 RGB24 stores BGR bytes; XRGB stores BGRX and ignores X.
 Playback, source screenshots and recording honor orientation and the SDR range setting.
 
@@ -144,9 +146,7 @@ and Present under **Tab → Actual FPS**. Sustained input above the requested ra
 raises a diagnostic/log warning, even if driver metadata reports the expected
 rate. The warning adds no waits or software frame cap.
 
-Use **Frame rate → More** in Video settings for unlisted FPS requests and 40 fps
-capture. Escape or Close dismisses only these options, preserving the pending
-choices; Cancel in the main settings window still discards changes.
+Select forced rates directly under **Video → Frame rate**. Cancel in the settings window still discards changes.
 SDR color range sits below pixel format. MJPEG matrix and HDR options appear
 only for their corresponding formats. Small work areas retain the existing
 whole-option pages.
@@ -170,28 +170,18 @@ The source's real maximum rate still takes priority over monitor refresh rate.
 
 ### Unlisted 30 fps requests
 
-Enable **Video → Allow unlisted FPS**, select **Frame rate → 30 fps**, then **Start**.
-The option is off by default and applies to the selected resolution/pixel format, not only QHD.
+Select **Video → Frame rate → 30 fps (forced)**, then **Start**. If the device lists 30 fps, select **30 fps** instead.
 
-The separately colored **Direct request: 30 fps** line below mode detection is not a support confirmation.
-If the driver rejects the request or the connected format reports another rate, startup stops with a notice.
-After starting, check **Actual FPS** in Tab as well. This does not receive 60 fps and discard frames in the app.
-
-Disabling the option resets an added 30 fps selection to Auto; driver-listed 30 fps remains available.
-**40 fps capture** takes precedence, so turn it off before selecting 30 fps.
+A forced choice is not proof of support. In normal capture, a rejected request or rate mismatch stops startup with a notice.
+Check **Actual FPS** in Tab after starting. This does not receive 60 fps and discard frames in the app.
 Support varies by device and mode. [Startup troubleshooting](TROUBLESHOOTING.md#unlisted-30-fps-request-fails)
 
 <br>
 
 ### 40 fps capture
 
-**40 fps capture** is off by default. Enable it under **More** beside Frame rate in Video settings
-to request 40 fps from the capture driver instead of the normal frame-rate selection. Disabling it
-restores that selection. Mode detection does not insert synthetic 40 fps entries.
-An unlisted rate may work, but support depends on the device, resolution and pixel
-format. If the driver rejects the request or the connected format does not report
-40 fps, startup fails rather than silently substituting another rate. The check
-runs on **Start**; toggling the option alone does not open or test the device.
+Select **40 fps** under **Video → Frame rate**. If the driver does not list it, select **40 fps (forced)** to request it directly.
+Support depends on the device, resolution and pixel format and is checked when you select **Start**. If it fails, retry Auto or a previously working rate.
 Driver-reported format and actual delivery rate can differ, so check the measured
 input FPS in the Tab overlay too.
 

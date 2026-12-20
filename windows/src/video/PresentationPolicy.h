@@ -1,6 +1,7 @@
 #pragma once
 
 #include "settings/AppSettings.h"
+#include "video/InterpolationTimingPolicy.h"
 #include <cstdint>
 #include <dxgi1_5.h>
 
@@ -9,10 +10,18 @@ namespace llcv::presentation {
 using Mode = settings::PresentationMode;
 
 constexpr bool IsExclusive(Mode mode) { return mode == Mode::ExclusiveFullscreen; }
+constexpr bool PreferIndependentFlip(Mode mode, bool fullscreen, bool foreground,
+                                     bool minimized, bool blocked, bool interpolating) {
+    // Forcing topmost can cost interpolation headroom, especially on 30 -> 60 transitions.
+    return mode == Mode::AllowTearing && fullscreen && foreground && !minimized && !blocked && !interpolating;
+}
 constexpr bool UsesVSync(Mode mode) { return mode == Mode::VSync || mode == Mode::Compatibility; }
 constexpr bool IsCompatibility(Mode mode) { return mode == Mode::Compatibility; }
 constexpr bool UsesPresentationReadiness(Mode mode) { return mode == Mode::VSync; }
-enum class VfgBlock { None, Compatibility, RefreshRate, SyncUnavailable, SyncRecovering, AwaitingCadence, Native120, UnstableInput, AutoDisplay };
+constexpr bool UseFullVfgResultSlot(bool autoNative60, Mode mode, bool allowTearing, bool exclusiveActive) {
+    return autoNative60 && mode==Mode::AllowTearing && allowTearing && !exclusiveActive;
+}
+enum class VfgBlock { None, Compatibility, RefreshRate, SyncUnavailable, SyncRecovering, AwaitingCadence, Native120, UnstableInput, AutoDisplay, Still };
 
 constexpr VfgBlock VfgPresentationBlock(Mode mode, int captureFps,
                                         unsigned refreshHz, bool hasReadiness, bool autoRate=false) {
@@ -39,20 +48,9 @@ constexpr DWORD VfgOriginalWaitMs(unsigned refreshHz) {
     return (2000 + refreshHz - 1) / refreshHz + 4;
 }
 
-// Native 60->120 VSync must leave room for the next refresh and the
-// original's draw/submission, rather than spending both on the midpoint.
-constexpr std::int64_t VfgOriginalPriorityMidpointUs(std::int64_t halfCaptureUs,
-                                                     unsigned refreshHz,
-                                                     std::int64_t originalRenderReserveUs) {
-    if (halfCaptureUs <= 0 || refreshHz <= 1) return 0;
-    const auto refreshUs = (1'000'000LL + refreshHz - 1) / refreshHz;
-    const auto remaining = 2 * halfCaptureUs - refreshUs - originalRenderReserveUs;
-    return remaining <= 0 ? 0 : remaining < halfCaptureUs ? remaining : halfCaptureUs;
-}
-
 class VfgAuto60OriginalBudget {
   public:
-    std::int64_t RenderReserveUs() const { return protectedFrames_ ? 4'000 : 1'000; }
+    std::int64_t RenderReserveUs() const { return protectedFrames_ ? 4'000 : video::kOriginalReserveUs; }
     void OriginalMissed() { protectedFrames_ = kProtectedFrames; }
     void OriginalPresented(std::int64_t slackUs) {
         if (slackUs <= 2'167) OriginalMissed();
@@ -117,6 +115,8 @@ constexpr const wchar_t* VfgBlockText(VfgBlock reason, bool en) {
         return en ? L"Retrying VSync after a missed display slot" : L"VSync 표시 기한 초과 · 재시도 대기 중";
     case VfgBlock::AwaitingCadence:
         return en ? L"No stable frame cadence: passthrough" : L"일정한 프레임 패턴 없음 · 원본 재생";
+    case VfgBlock::Still:
+        return en ? L"Still picture · original" : L"정지 화면 · 원본 재생";
     case VfgBlock::Native120:
         return en ? L"120 Hz capture: passthrough" : L"120Hz 캡처 · 원본 재생";
     case VfgBlock::UnstableInput:
