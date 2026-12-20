@@ -129,7 +129,7 @@ private:
     void ToggleMute();
     void ToggleDiagnostics();
     void RestartContentSampling();
-    ui::FpsBadgeRates BadgeRates(uint64_t nowMs) const;
+    ui::FpsBadgeRates BadgeRates(uint64_t nowMs);
     std::string InterpolationStatsText() const;
     int AutoSourceFps() const;
     void ToggleFpsBadge();
@@ -140,6 +140,7 @@ private:
     bool UsesAutoContentCapture() const;
     capture::CaptureConfig CaptureConfigFor(const std::string& devicePath, bool capture40) const;
     bool OpenAutoCapture(const capture::CaptureDevice& device);
+    bool StartCapture(const capture::CaptureConfig& config, std::string& error);
     void UpdateAutoCapture();
     struct AutoContentInput {
         int64_t captureUs = 0;
@@ -211,6 +212,7 @@ private:
     bool immediateSwap_ = false;
     uint64_t interpolationIntent_ = 0;
     bool autoContent_ = false;
+    bool startupRetried_ = false;
     int autoRate_ = 0;
     int autoFallback_ = 0;
     int autoRejected_ = 0;
@@ -268,9 +270,9 @@ private:
     bool focused_ = true;
     bool diagnosticsVisible_ = false;
     uint32_t contentSession_ = 0;
-    uint64_t generatedPresentedFrames_ = 0;
-    uint64_t statsGeneratedBase_ = 0;
-    bool generatedPresentedRecently_ = false;
+    ui::FpsBadgeCadence fpsBadgeCadence_;
+    int fpsBadgeSourceFps_ = 0;
+    bool fpsBadgeSampling_ = false;
     bool audioOsdVisible_ = false;
     bool helpVisible_ = false;
     bool menuVisible_ = false;
@@ -297,6 +299,7 @@ private:
     bool toastError_ = false;
     uint64_t toastUntilMs_ = 0;
     bool noSignalShown_ = false;
+    bool captureAudioMissing_ = false;
     capture::CaptureState lastCaptureState_ = capture::CaptureState::Stopped;
 
     uint64_t presentedFrames_ = 0;

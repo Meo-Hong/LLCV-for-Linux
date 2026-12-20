@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-07 23:52+0900\n"
+"POT-Creation-Date: 2026-12-20 21:36+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -111,6 +111,10 @@ msgstr "フォルダーの選択ダイアログを開けません：%s"
 #: src/app/App.cpp
 msgid "Audio restored."
 msgstr "オーディオが復旧しました。"
+
+#: src/app/App.cpp
+msgid "No audio input · check Audio → Capture audio device"
+msgstr "オーディオ入力なし · オーディオ → キャプチャオーディオデバイスを確認してください"
 
 #: src/app/App.cpp
 msgid "LLCV capture playback is active."
@@ -266,6 +270,10 @@ msgstr "キャプチャオーディオ"
 #, c-format
 msgid "%s · packet %.2f ms"
 msgstr "%s · パケット %.2f ms"
+
+#: src/app/App.cpp
+msgid " · no audio data"
+msgstr " · キャプチャオーディオ入力なし"
 
 #: src/app/App.cpp
 msgid "Device buffer"
@@ -433,31 +441,9 @@ msgstr "キャプチャを開始できませんでした："
 msgid ""
 "\n"
 "\n"
-"40 fps capture is enabled. This device, resolution or format may reject 40 "
-"fps or report a different rate. Uncheck Video → 40 fps capture to retry with "
-"the normal frame-rate selection. The diagnostic log tells a format rejection "
-"apart from other startup errors."
-msgstr ""
-"\n"
-"\n"
-"40fpsキャプチャがオンになっています。このデバイス・解像度・形式では、40fpsが"
-"拒否されたり別のFPSが報告されたりすることがあります。映像 → 40fpsキャプチャの"
-"チェックを外すと、通常のフレームレート選択で再試行できます。形式の拒否か、そ"
-"の他の開始エラーかは診断ログで確認してください。"
-
-#: src/app/App.cpp
-msgid ""
-"\n"
-"\n"
-"30 fps was requested directly because the driver does not list it. The "
-"driver rejected it or applied another rate. Choose a listed frame rate or "
-"turn off Video → Allow unlisted FPS."
-msgstr ""
-"\n"
-"\n"
-"ドライバーの一覧にない30fpsを直接要求しましたが、ドライバーが拒否したか、別の"
-"フレームレートを適用しました。一覧にあるフレームレートを選ぶか、映像 → 一覧に"
-"ないFPSを要求をオフにしてください。"
+"The selected forced rate may not be supported. Select Auto or a listed rate "
+"under Video → Frame rate, then try again."
+msgstr "\n\n選択した強制FPSにデバイスが対応していない可能性があります。映像 → フレームレートで自動または対応FPSを選択して、もう一度試してください。"
 
 #: src/app/App.cpp
 #, c-format
@@ -688,6 +674,10 @@ msgid "Nothing was recorded."
 msgstr "何も録画されませんでした。"
 
 #: src/app/App.cpp
+msgid "Recording cancelled."
+msgstr "録画を取り消しました。"
+
+#: src/app/App.cpp
 msgid "CMAA2 → NIS unavailable · using the normal path"
 msgstr "CMAA2 → NIS 使用不可 · 通常の出力を使用"
 
@@ -757,6 +747,10 @@ msgstr "キャプチャ入力が不安定なため元のフレームを表示"
 #: src/app/App.cpp
 msgid "no stable frame cadence, showing originals"
 msgstr "一定のフレーム反復パターンがないため元のフレームを表示"
+
+#: src/app/App.cpp
+msgid "still picture, showing originals"
+msgstr "静止画面のため元のフレームを表示"
 
 #: src/app/App.cpp
 msgid "120 Hz capture, showing originals"
@@ -844,7 +838,8 @@ msgstr "RIFE · 使用不可（%s）"
 #: src/app/App.cpp
 #, c-format
 msgid "generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
-msgstr "生成 %llu · 遅延 %llu · 処理中のため省略 %llu · GPU %.1f ms（最大 %.1f）"
+msgstr ""
+"生成 %llu · 遅延 %llu · 処理中のため省略 %llu · GPU %.1f ms（最大 %.1f）"
 
 #: src/app/App.cpp
 msgid "1:1 size · the capture matches this monitor, so fullscreen is used."
@@ -869,16 +864,11 @@ msgid "Another application is using the capture device"
 msgstr "別のアプリがキャプチャデバイスを使用中です"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Leave it off for normal viewing."
-msgstr "通常の視聴ではオフのままにしてください。"
-
-#: src/ui/SettingsScreen.cpp
 msgid ""
-"When checked, 40 fps is requested instead of the frame-rate selection; "
-"unchecking restores that selection."
-msgstr ""
-"チェックを入れるとフレームレートの選択の代わりに40fpsを要求し、外すと元の選択"
-"に戻ります。"
+"Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
+"fps (forced) requests it directly. Capture may not start if the device "
+"rejects it."
+msgstr "映像 → フレームレートで40fpsを選択します。デバイスの一覧にない場合は40fps（強制）で直接要求できます。デバイスが拒否するとキャプチャを開始できないことがあります。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -908,11 +898,9 @@ msgstr "実際の受信レートは、Tab診断画面の「実測FPS」で確認
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Adds 30 fps to the frame-rate list when the driver does not list it. Off by "
-"default."
-msgstr ""
-"ドライバーの一覧に30fpsがない場合に、フレームレートの一覧へ追加します。既定で"
-"はオフです。"
+"If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
+"requests it directly."
+msgstr "デバイスの一覧に30fpsがない場合、映像 → フレームレートの30fps（強制）で直接要求します。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -923,12 +911,8 @@ msgstr ""
 "レートを適用した場合は、開始時に通知して中止します。"
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
-"software."
-msgstr ""
-"先に40fpsキャプチャをオフにしてください。60fpsをソフトウェアで30fpsに変換する"
-"機能ではありません。"
+msgid "It does not convert 60 fps to 30 fps in software."
+msgstr "60fpsをソフトウェアで30fpsに変換するものではありません。"
 
 #: src/ui/SettingsScreen.cpp
 msgid "After starting, check Actual FPS in the Tab diagnostics."
@@ -1178,42 +1162,26 @@ msgid "Pixel format"
 msgstr "ピクセル形式"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (NV12 first · recommended)"
-msgstr "自動（NV12優先 · 推奨）"
+msgid "Auto (recommended)"
+msgstr "自動（推奨）"
 
 #: src/ui/SettingsScreen.cpp
 msgid "Frame rate"
 msgstr "フレームレート"
 
 #: src/ui/SettingsScreen.cpp
-msgid "More##frameOptions"
-msgstr "その他の設定##frameOptions"
+msgid "40 fps (forced)"
+msgstr "40fps（強制）"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (highest uncompressed rate)"
-msgstr "自動（非圧縮の最高フレームレート）"
-
-#: src/ui/SettingsScreen.cpp
-msgid "30 fps · direct request"
-msgstr "30fps · 直接要求"
-
-#: src/ui/SettingsScreen.cpp
-msgid "40 fps capture"
-msgstr "40fpsキャプチャ"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps)"
-msgstr "一覧にないFPSを要求（30fps）"
+msgid "30 fps (forced)"
+msgstr "30fps（強制）"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Direct request: 30 fps. This is not a support confirmation. Start stops with "
-"a notice if the driver rejects it or applies another rate; check Actual FPS "
-"in the Tab diagnostics."
-msgstr ""
-"直接要求：30fps。対応を確認した表示ではありません。ドライバーが拒否するか別の"
-"フレームレートを適用した場合は、開始時に通知して中止します。Tab診断の「実測"
-"FPS」を確認してください。"
+"Forced rates ask the device for a rate it did not list. If capture does not "
+"start, select Auto or a listed rate."
+msgstr "「強制」はデバイスの一覧にないFPSを直接要求します。キャプチャを開始できない場合は、自動または一覧にあるFPSを選択してください。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1224,24 +1192,9 @@ msgstr ""
 "替えることはありません。"
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is requested instead of the frame-rate selection. Uncheck to restore "
-"it."
-msgstr ""
-"フレームレートの選択の代わりに40fpsを要求します。チェックを外すと元の選択に戻"
-"ります。"
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is not in the detected list. Start checks whether the driver accepts "
-"it; if not, LLCV shows an error instead of using another rate."
-msgstr ""
-"自動検出された一覧に40fpsがありません。開始時にドライバーが受け入れるかどうか"
-"を確認し、拒否された場合は別のFPSに切り替えずにエラーを表示します。"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps) is on (More)."
-msgstr "「一覧にないFPSを要求（30fps）」がオンです（その他の設定）。"
+#, c-format
+msgid "Higher FPS available with MJPEG (%s fps) under Pixel format."
+msgstr "ピクセル形式でMJPEGを選ぶと、より高いFPS（%s fps）を使えます。"
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -1271,10 +1224,6 @@ msgstr "画面の拡大方式"
 #: src/ui/SettingsScreen.cpp
 msgid "Color matrix"
 msgstr "カラーマトリクス"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Auto (recommended)"
-msgstr "自動（推奨）"
 
 #: src/ui/SettingsScreen.cpp
 msgid "SDR color range"
@@ -1361,13 +1310,19 @@ msgid ""
 "60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
 "GPU is fast enough. 120 fps and uncertain games show the original frames. "
 "Rechecked after a signal gap, never while recording."
-msgstr "1920 × 1080の120Hzで開いてゲームのフレームレートを確認し、30・60fpsのゲームは60Hzでキャプチャします。30fpsは60に、60fpsはGPUが十分に速ければ120に補間します。120fpsのゲームや判断できない場合は元のフレームを表示します。信号が途切れて戻ると再確認し、録画中は開き直しません。"
+msgstr ""
+"1920 × 1080の120Hzで開いてゲームのフレームレートを確認し、30・60fpsのゲームは"
+"60Hzでキャプチャします。30fpsは60に、60fpsはGPUが十分に速ければ120に補間しま"
+"す。120fpsのゲームや判断できない場合は元のフレームを表示します。信号が途切れ"
+"て戻ると再確認し、録画中は開き直しません。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
 "Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
 "format. The saved capture settings are used."
-msgstr "FPS自動検出には、非圧縮SDR形式の1920 × 1080 60fpsモードが必要です。保存したキャプチャ設定を使います。"
+msgstr ""
+"FPS自動検出には、非圧縮SDR形式の1920 × 1080 60fpsモードが必要です。保存した"
+"キャプチャ設定を使います。"
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -2118,6 +2073,10 @@ msgstr ""
 "ん。共有する前に内容を確認してください。"
 
 #: src/ui/SettingsScreen.cpp
+msgid "40 fps capture"
+msgstr "40fpsキャプチャ"
+
+#: src/ui/SettingsScreen.cpp
 msgid "Unlisted 30 fps requests"
 msgstr "一覧にない30fpsの要求"
 
@@ -2606,6 +2565,99 @@ msgstr "ドライバー + 既定値"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "既定値"
+
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "40 fps capture is enabled. This device, resolution or format may reject "
+#~ "40 fps or report a different rate. Uncheck Video → 40 fps capture to "
+#~ "retry with the normal frame-rate selection. The diagnostic log tells a "
+#~ "format rejection apart from other startup errors."
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "40fpsキャプチャがオンになっています。このデバイス・解像度・形式では、40fps"
+#~ "が拒否されたり別のFPSが報告されたりすることがあります。映像 → 40fpsキャプ"
+#~ "チャのチェックを外すと、通常のフレームレート選択で再試行できます。形式の拒"
+#~ "否か、その他の開始エラーかは診断ログで確認してください。"
+
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "30 fps was requested directly because the driver does not list it. The "
+#~ "driver rejected it or applied another rate. Choose a listed frame rate or "
+#~ "turn off Video → Allow unlisted FPS."
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "ドライバーの一覧にない30fpsを直接要求しましたが、ドライバーが拒否したか、"
+#~ "別のフレームレートを適用しました。一覧にあるフレームレートを選ぶか、映像 "
+#~ "→ 一覧にないFPSを要求をオフにしてください。"
+
+#~ msgid "Leave it off for normal viewing."
+#~ msgstr "通常の視聴ではオフのままにしてください。"
+
+#~ msgid ""
+#~ "When checked, 40 fps is requested instead of the frame-rate selection; "
+#~ "unchecking restores that selection."
+#~ msgstr ""
+#~ "チェックを入れるとフレームレートの選択の代わりに40fpsを要求し、外すと元の"
+#~ "選択に戻ります。"
+
+#~ msgid ""
+#~ "Adds 30 fps to the frame-rate list when the driver does not list it. Off "
+#~ "by default."
+#~ msgstr ""
+#~ "ドライバーの一覧に30fpsがない場合に、フレームレートの一覧へ追加します。既"
+#~ "定ではオフです。"
+
+#~ msgid ""
+#~ "Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
+#~ "software."
+#~ msgstr ""
+#~ "先に40fpsキャプチャをオフにしてください。60fpsをソフトウェアで30fpsに変換"
+#~ "する機能ではありません。"
+
+#~ msgid "Auto (NV12 first · recommended)"
+#~ msgstr "自動（NV12優先 · 推奨）"
+
+#~ msgid "More##frameOptions"
+#~ msgstr "その他の設定##frameOptions"
+
+#~ msgid "Auto (highest uncompressed rate)"
+#~ msgstr "自動（非圧縮の最高フレームレート）"
+
+#~ msgid "30 fps · direct request"
+#~ msgstr "30fps · 直接要求"
+
+#~ msgid "Allow unlisted FPS (30 fps)"
+#~ msgstr "一覧にないFPSを要求（30fps）"
+
+#~ msgid ""
+#~ "Direct request: 30 fps. This is not a support confirmation. Start stops "
+#~ "with a notice if the driver rejects it or applies another rate; check "
+#~ "Actual FPS in the Tab diagnostics."
+#~ msgstr ""
+#~ "直接要求：30fps。対応を確認した表示ではありません。ドライバーが拒否するか"
+#~ "別のフレームレートを適用した場合は、開始時に通知して中止します。Tab診断の"
+#~ "「実測FPS」を確認してください。"
+
+#~ msgid ""
+#~ "40 fps is requested instead of the frame-rate selection. Uncheck to "
+#~ "restore it."
+#~ msgstr ""
+#~ "フレームレートの選択の代わりに40fpsを要求します。チェックを外すと元の選択"
+#~ "に戻ります。"
+
+#~ msgid ""
+#~ "40 fps is not in the detected list. Start checks whether the driver "
+#~ "accepts it; if not, LLCV shows an error instead of using another rate."
+#~ msgstr ""
+#~ "自動検出された一覧に40fpsがありません。開始時にドライバーが受け入れるかど"
+#~ "うかを確認し、拒否された場合は別のFPSに切り替えずにエラーを表示します。"
+
+#~ msgid "Allow unlisted FPS (30 fps) is on (More)."
+#~ msgstr "「一覧にないFPSを要求（30fps）」がオンです（その他の設定）。"
 
 #, c-format
 #~ msgid ""

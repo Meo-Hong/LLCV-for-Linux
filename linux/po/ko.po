@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-07 23:52+0900\n"
+"POT-Creation-Date: 2026-12-20 21:36+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -110,6 +110,10 @@ msgstr "폴더 선택 창을 열 수 없습니다: %s"
 #: src/app/App.cpp
 msgid "Audio restored."
 msgstr "오디오가 복구되었습니다."
+
+#: src/app/App.cpp
+msgid "No audio input · check Audio → Capture audio device"
+msgstr "오디오 입력 없음 · 오디오 → 캡처 오디오 장치를 확인하세요"
 
 #: src/app/App.cpp
 msgid "LLCV capture playback is active."
@@ -263,6 +267,10 @@ msgstr "캡처 오디오"
 #, c-format
 msgid "%s · packet %.2f ms"
 msgstr "%s · 패킷 %.2f ms"
+
+#: src/app/App.cpp
+msgid " · no audio data"
+msgstr " · 캡처 오디오 입력 없음"
 
 #: src/app/App.cpp
 msgid "Device buffer"
@@ -428,31 +436,9 @@ msgstr "캡처를 시작하지 못했습니다: "
 msgid ""
 "\n"
 "\n"
-"40 fps capture is enabled. This device, resolution or format may reject 40 "
-"fps or report a different rate. Uncheck Video → 40 fps capture to retry with "
-"the normal frame-rate selection. The diagnostic log tells a format rejection "
-"apart from other startup errors."
-msgstr ""
-"\n"
-"\n"
-"40fps 캡처가 켜져 있습니다. 이 장치·해상도·형식이 40fps를 거부하거나 다른 FPS"
-"를 보고할 수 있습니다. 영상 → 40fps 캡처를 해제하면 기존 프레임 선택으로 다"
-"시 시도할 수 있습니다. 형식 거부인지 다른 시작 오류인지는 진단 로그에서 확인"
-"하세요."
-
-#: src/app/App.cpp
-msgid ""
-"\n"
-"\n"
-"30 fps was requested directly because the driver does not list it. The "
-"driver rejected it or applied another rate. Choose a listed frame rate or "
-"turn off Video → Allow unlisted FPS."
-msgstr ""
-"\n"
-"\n"
-"드라이버 목록에 없는 30fps를 직접 요청했지만, 드라이버가 거부했거나 다른 FPS"
-"로 적용했습니다. 목록에 있는 프레임레이트를 고르거나 영상 → 목록에 없는 FPS "
-"요청을 끄세요."
+"The selected forced rate may not be supported. Select Auto or a listed rate "
+"under Video → Frame rate, then try again."
+msgstr "\n\n장치가 선택한 강제 FPS를 지원하지 않을 수 있습니다. 영상 → 프레임레이트에서 자동 또는 지원되는 FPS를 선택해 다시 시도하세요."
 
 #: src/app/App.cpp
 #, c-format
@@ -680,6 +666,10 @@ msgid "Nothing was recorded."
 msgstr "녹화된 내용이 없습니다."
 
 #: src/app/App.cpp
+msgid "Recording cancelled."
+msgstr "녹화 취소"
+
+#: src/app/App.cpp
 msgid "CMAA2 → NIS unavailable · using the normal path"
 msgstr "CMAA2 → NIS 사용 불가 · 기본 출력 유지"
 
@@ -749,6 +739,10 @@ msgstr "캡처 입력이 불안정해 원본 표시"
 #: src/app/App.cpp
 msgid "no stable frame cadence, showing originals"
 msgstr "일정한 프레임 반복 패턴이 없어 원본 표시"
+
+#: src/app/App.cpp
+msgid "still picture, showing originals"
+msgstr "정지 화면이라 원본 표시"
 
 #: src/app/App.cpp
 msgid "120 Hz capture, showing originals"
@@ -836,7 +830,8 @@ msgstr "RIFE · 사용 불가 (%s)"
 #: src/app/App.cpp
 #, c-format
 msgid "generated %llu · late %llu · busy %llu · GPU %.1f ms (max %.1f)"
-msgstr "생성 %llu · 기한 초과 %llu · 처리 중 건너뜀 %llu · GPU %.1f ms (최대 %.1f)"
+msgstr ""
+"생성 %llu · 기한 초과 %llu · 처리 중 건너뜀 %llu · GPU %.1f ms (최대 %.1f)"
 
 #: src/app/App.cpp
 msgid "1:1 size · the capture matches this monitor, so fullscreen is used."
@@ -860,16 +855,11 @@ msgid "Another application is using the capture device"
 msgstr "다른 앱이 캡처 장치를 사용 중입니다"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Leave it off for normal viewing."
-msgstr "일반적인 시청에는 끈 채 사용하세요."
-
-#: src/ui/SettingsScreen.cpp
 msgid ""
-"When checked, 40 fps is requested instead of the frame-rate selection; "
-"unchecking restores that selection."
-msgstr ""
-"체크하면 기존 프레임 선택 대신 40fps를 요청하고, 해제하면 기존 선택으로 돌아"
-"갑니다."
+"Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
+"fps (forced) requests it directly. Capture may not start if the device "
+"rejects it."
+msgstr "영상 → 프레임레이트에서 40fps를 고르세요. 장치 목록에 없으면 40fps (강제)로 직접 요청할 수 있습니다. 장치가 거부하면 캡처를 시작하지 못할 수 있습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -899,11 +889,9 @@ msgstr "실제 수신 속도는 Tab 진단 화면의 실제 FPS에서 확인하�
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Adds 30 fps to the frame-rate list when the driver does not list it. Off by "
-"default."
-msgstr ""
-"드라이버 목록에 30fps가 없을 때 프레임레이트 목록에 추가합니다. 기본값은 꺼짐"
-"입니다."
+"If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
+"requests it directly."
+msgstr "장치 목록에 30fps가 없으면 영상 → 프레임레이트의 30fps (강제)로 직접 요청합니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -914,11 +902,8 @@ msgstr ""
 "적용하면 시작할 때 안내하고 중단합니다."
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
-"software."
-msgstr ""
-"40fps 캡처는 먼저 끄세요. 60fps 입력을 앱에서 30fps로 줄이는 기능이 아닙니다."
+msgid "It does not convert 60 fps to 30 fps in software."
+msgstr "60fps를 소프트웨어로 30fps로 바꾸지는 않습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid "After starting, check Actual FPS in the Tab diagnostics."
@@ -1157,41 +1142,26 @@ msgid "Pixel format"
 msgstr "픽셀 형식"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (NV12 first · recommended)"
-msgstr "자동 (NV12 우선 · 권장)"
+msgid "Auto (recommended)"
+msgstr "자동 (권장)"
 
 #: src/ui/SettingsScreen.cpp
 msgid "Frame rate"
 msgstr "프레임레이트"
 
 #: src/ui/SettingsScreen.cpp
-msgid "More##frameOptions"
-msgstr "추가 설정##frameOptions"
+msgid "40 fps (forced)"
+msgstr "40fps (강제)"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (highest uncompressed rate)"
-msgstr "자동 (최고 비압축 프레임레이트)"
-
-#: src/ui/SettingsScreen.cpp
-msgid "30 fps · direct request"
-msgstr "30fps · 직접 요청"
-
-#: src/ui/SettingsScreen.cpp
-msgid "40 fps capture"
-msgstr "40fps 캡처"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps)"
-msgstr "목록에 없는 FPS 요청 (30fps)"
+msgid "30 fps (forced)"
+msgstr "30fps (강제)"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Direct request: 30 fps. This is not a support confirmation. Start stops with "
-"a notice if the driver rejects it or applies another rate; check Actual FPS "
-"in the Tab diagnostics."
-msgstr ""
-"직접 요청: 30fps. 지원 확인 표시가 아닙니다. 드라이버가 거부하거나 다른 FPS"
-"로 적용하면 시작할 때 안내하고 중단합니다. Tab 진단의 실제 FPS를 확인하세요."
+"Forced rates ask the device for a rate it did not list. If capture does not "
+"start, select Auto or a listed rate."
+msgstr "‘강제’는 장치 목록에 없는 FPS를 직접 요청합니다. 시작할 수 없으면 자동이나 장치가 지원하는 FPS를 선택하세요."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1202,23 +1172,9 @@ msgstr ""
 "습니다."
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is requested instead of the frame-rate selection. Uncheck to restore "
-"it."
-msgstr ""
-"기존 프레임 선택 대신 40fps를 요청합니다. 해제하면 기존 선택으로 돌아갑니다."
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is not in the detected list. Start checks whether the driver accepts "
-"it; if not, LLCV shows an error instead of using another rate."
-msgstr ""
-"자동 인식 목록에 40fps가 없습니다. 시작할 때 드라이버가 수락하는지 확인하며, "
-"거부하면 다른 FPS로 대체하지 않고 오류를 표시합니다."
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps) is on (More)."
-msgstr "목록에 없는 FPS 요청 (30fps)이 켜져 있습니다 (추가 설정)."
+#, c-format
+msgid "Higher FPS available with MJPEG (%s fps) under Pixel format."
+msgstr "픽셀 형식에서 MJPEG를 고르면 더 높은 FPS(%s fps)를 쓸 수 있습니다."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -1248,10 +1204,6 @@ msgstr "화면 확대 방식"
 #: src/ui/SettingsScreen.cpp
 msgid "Color matrix"
 msgstr "색 공간"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Auto (recommended)"
-msgstr "자동 (권장)"
 
 #: src/ui/SettingsScreen.cpp
 msgid "SDR color range"
@@ -1336,13 +1288,19 @@ msgid ""
 "60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
 "GPU is fast enough. 120 fps and uncertain games show the original frames. "
 "Rechecked after a signal gap, never while recording."
-msgstr "1920 × 1080 120Hz로 열어 게임의 프레임레이트를 확인한 뒤, 30·60fps 게임은 60Hz로 캡처합니다. 30fps는 60으로, 60fps는 GPU가 충분히 빠르면 120으로 보간합니다. 120fps 게임과 판단하기 어려운 경우는 원본을 보여 줍니다. 신호가 끊겼다 돌아오면 다시 확인하며, 녹화 중에는 다시 열지 않습니다."
+msgstr ""
+"1920 × 1080 120Hz로 열어 게임의 프레임레이트를 확인한 뒤, 30·60fps 게임은 "
+"60Hz로 캡처합니다. 30fps는 60으로, 60fps는 GPU가 충분히 빠르면 120으로 보간합"
+"니다. 120fps 게임과 판단하기 어려운 경우는 원본을 보여 줍니다. 신호가 끊겼다 "
+"돌아오면 다시 확인하며, 녹화 중에는 다시 열지 않습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
 "Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
 "format. The saved capture settings are used."
-msgstr "FPS 자동 인식에는 비압축 SDR 형식의 1920 × 1080 60fps 모드가 필요합니다. 저장한 캡처 설정을 사용합니다."
+msgstr ""
+"FPS 자동 인식에는 비압축 SDR 형식의 1920 × 1080 60fps 모드가 필요합니다. 저장"
+"한 캡처 설정을 사용합니다."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -2080,6 +2038,10 @@ msgstr ""
 "확인하세요."
 
 #: src/ui/SettingsScreen.cpp
+msgid "40 fps capture"
+msgstr "40fps 캡처"
+
+#: src/ui/SettingsScreen.cpp
 msgid "Unlisted 30 fps requests"
 msgstr "목록에 없는 30fps 요청"
 
@@ -2561,6 +2523,99 @@ msgstr "드라이버 + 기본값"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "기본값"
+
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "40 fps capture is enabled. This device, resolution or format may reject "
+#~ "40 fps or report a different rate. Uncheck Video → 40 fps capture to "
+#~ "retry with the normal frame-rate selection. The diagnostic log tells a "
+#~ "format rejection apart from other startup errors."
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "40fps 캡처가 켜져 있습니다. 이 장치·해상도·형식이 40fps를 거부하거나 다른 "
+#~ "FPS를 보고할 수 있습니다. 영상 → 40fps 캡처를 해제하면 기존 프레임 선택으"
+#~ "로 다시 시도할 수 있습니다. 형식 거부인지 다른 시작 오류인지는 진단 로그에"
+#~ "서 확인하세요."
+
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "30 fps was requested directly because the driver does not list it. The "
+#~ "driver rejected it or applied another rate. Choose a listed frame rate or "
+#~ "turn off Video → Allow unlisted FPS."
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "드라이버 목록에 없는 30fps를 직접 요청했지만, 드라이버가 거부했거나 다른 "
+#~ "FPS로 적용했습니다. 목록에 있는 프레임레이트를 고르거나 영상 → 목록에 없"
+#~ "는 FPS 요청을 끄세요."
+
+#~ msgid "Leave it off for normal viewing."
+#~ msgstr "일반적인 시청에는 끈 채 사용하세요."
+
+#~ msgid ""
+#~ "When checked, 40 fps is requested instead of the frame-rate selection; "
+#~ "unchecking restores that selection."
+#~ msgstr ""
+#~ "체크하면 기존 프레임 선택 대신 40fps를 요청하고, 해제하면 기존 선택으로 돌"
+#~ "아갑니다."
+
+#~ msgid ""
+#~ "Adds 30 fps to the frame-rate list when the driver does not list it. Off "
+#~ "by default."
+#~ msgstr ""
+#~ "드라이버 목록에 30fps가 없을 때 프레임레이트 목록에 추가합니다. 기본값은 "
+#~ "꺼짐입니다."
+
+#~ msgid ""
+#~ "Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
+#~ "software."
+#~ msgstr ""
+#~ "40fps 캡처는 먼저 끄세요. 60fps 입력을 앱에서 30fps로 줄이는 기능이 아닙니"
+#~ "다."
+
+#~ msgid "Auto (NV12 first · recommended)"
+#~ msgstr "자동 (NV12 우선 · 권장)"
+
+#~ msgid "More##frameOptions"
+#~ msgstr "추가 설정##frameOptions"
+
+#~ msgid "Auto (highest uncompressed rate)"
+#~ msgstr "자동 (최고 비압축 프레임레이트)"
+
+#~ msgid "30 fps · direct request"
+#~ msgstr "30fps · 직접 요청"
+
+#~ msgid "Allow unlisted FPS (30 fps)"
+#~ msgstr "목록에 없는 FPS 요청 (30fps)"
+
+#~ msgid ""
+#~ "Direct request: 30 fps. This is not a support confirmation. Start stops "
+#~ "with a notice if the driver rejects it or applies another rate; check "
+#~ "Actual FPS in the Tab diagnostics."
+#~ msgstr ""
+#~ "직접 요청: 30fps. 지원 확인 표시가 아닙니다. 드라이버가 거부하거나 다른 "
+#~ "FPS로 적용하면 시작할 때 안내하고 중단합니다. Tab 진단의 실제 FPS를 확인하"
+#~ "세요."
+
+#~ msgid ""
+#~ "40 fps is requested instead of the frame-rate selection. Uncheck to "
+#~ "restore it."
+#~ msgstr ""
+#~ "기존 프레임 선택 대신 40fps를 요청합니다. 해제하면 기존 선택으로 돌아갑니"
+#~ "다."
+
+#~ msgid ""
+#~ "40 fps is not in the detected list. Start checks whether the driver "
+#~ "accepts it; if not, LLCV shows an error instead of using another rate."
+#~ msgstr ""
+#~ "자동 인식 목록에 40fps가 없습니다. 시작할 때 드라이버가 수락하는지 확인하"
+#~ "며, 거부하면 다른 FPS로 대체하지 않고 오류를 표시합니다."
+
+#~ msgid "Allow unlisted FPS (30 fps) is on (More)."
+#~ msgstr "목록에 없는 FPS 요청 (30fps)이 켜져 있습니다 (추가 설정)."
 
 #, c-format
 #~ msgid ""

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-07 23:53+0900\n"
+"POT-Creation-Date: 2026-12-20 21:37+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -101,6 +101,10 @@ msgstr ""
 
 #: src/app/App.cpp
 msgid "Audio restored."
+msgstr ""
+
+#: src/app/App.cpp
+msgid "No audio input · check Audio → Capture audio device"
 msgstr ""
 
 #: src/app/App.cpp
@@ -254,6 +258,10 @@ msgstr ""
 #: src/app/App.cpp
 #, c-format
 msgid "%s · packet %.2f ms"
+msgstr ""
+
+#: src/app/App.cpp
+msgid " · no audio data"
 msgstr ""
 
 #: src/app/App.cpp
@@ -417,19 +425,8 @@ msgstr ""
 msgid ""
 "\n"
 "\n"
-"40 fps capture is enabled. This device, resolution or format may reject 40 "
-"fps or report a different rate. Uncheck Video → 40 fps capture to retry with "
-"the normal frame-rate selection. The diagnostic log tells a format rejection "
-"apart from other startup errors."
-msgstr ""
-
-#: src/app/App.cpp
-msgid ""
-"\n"
-"\n"
-"30 fps was requested directly because the driver does not list it. The "
-"driver rejected it or applied another rate. Choose a listed frame rate or "
-"turn off Video → Allow unlisted FPS."
+"The selected forced rate may not be supported. Select Auto or a listed rate "
+"under Video → Frame rate, then try again."
 msgstr ""
 
 #: src/app/App.cpp
@@ -639,6 +636,10 @@ msgid "Nothing was recorded."
 msgstr ""
 
 #: src/app/App.cpp
+msgid "Recording cancelled."
+msgstr ""
+
+#: src/app/App.cpp
 msgid "CMAA2 → NIS unavailable · using the normal path"
 msgstr ""
 
@@ -707,6 +708,10 @@ msgstr ""
 
 #: src/app/App.cpp
 msgid "no stable frame cadence, showing originals"
+msgstr ""
+
+#: src/app/App.cpp
+msgid "still picture, showing originals"
 msgstr ""
 
 #: src/app/App.cpp
@@ -819,13 +824,10 @@ msgid "Another application is using the capture device"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid "Leave it off for normal viewing."
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
 msgid ""
-"When checked, 40 fps is requested instead of the frame-rate selection; "
-"unchecking restores that selection."
+"Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
+"fps (forced) requests it directly. Capture may not start if the device "
+"rejects it."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -850,8 +852,8 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Adds 30 fps to the frame-rate list when the driver does not list it. Off by "
-"default."
+"If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
+"requests it directly."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -861,9 +863,7 @@ msgid ""
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
-"software."
+msgid "It does not convert 60 fps to 30 fps in software."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1084,7 +1084,7 @@ msgid "Pixel format"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (NV12 first · recommended)"
+msgid "Auto (recommended)"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1092,30 +1092,17 @@ msgid "Frame rate"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid "More##frameOptions"
+msgid "40 fps (forced)"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (highest uncompressed rate)"
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid "30 fps · direct request"
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid "40 fps capture"
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps)"
+msgid "30 fps (forced)"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Direct request: 30 fps. This is not a support confirmation. Start stops with "
-"a notice if the driver rejects it or applies another rate; check Actual FPS "
-"in the Tab diagnostics."
+"Forced rates ask the device for a rate it did not list. If capture does not "
+"start, select Auto or a listed rate."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1125,19 +1112,8 @@ msgid ""
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is requested instead of the frame-rate selection. Uncheck to restore "
-"it."
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is not in the detected list. Start checks whether the driver accepts "
-"it; if not, LLCV shows an error instead of using another rate."
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps) is on (More)."
+#, c-format
+msgid "Higher FPS available with MJPEG (%s fps) under Pixel format."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1167,10 +1143,6 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid "Color matrix"
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid "Auto (recommended)"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1957,6 +1929,10 @@ msgid ""
 "Collects recent logs, settings, versions, devices and errors into a ZIP. The "
 "home folder, recording folder and device serial numbers are masked; nothing "
 "is uploaded. Read it before sharing."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid "40 fps capture"
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp

@@ -96,6 +96,7 @@ public:
     void SetContentSession(uint32_t session) { contentSession_.store(session, std::memory_order_release); }
     int ContentRateTenths(uint64_t nowMs) const;
     int RequestedAutoRate(int64_t nowUs) const;
+    bool LastStartRetryable() const;
     int DetectedAutoRate() const { return detectedAutoRate_.load(std::memory_order_relaxed); }
 
 private:
@@ -113,7 +114,7 @@ private:
     bool FillFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame);
     void TrackSequence(uint32_t sequence);
     void ObserveContent(const VideoFrame& frame);
-    void MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame);
+    void MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame, video::FrameReferenceCopy& reference);
     void SetStatus(std::string message);
 
     CaptureConfig config_;
@@ -128,6 +129,7 @@ private:
     bool rejectedFrameLogged_ = false;
     uint32_t lastSequence_ = 0;
     uint64_t contentSequence_ = 0;
+    int startErrno_ = 0;
     uint32_t observedSession_ = 0;
     diagnostics::ContentFrameRateMonitor contentMonitor_;
     std::atomic<uint32_t> contentSession_{0};

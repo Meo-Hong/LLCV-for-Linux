@@ -64,6 +64,16 @@ protected:
     ~CaptureTap() = default;
 };
 
+inline constexpr uint64_t kCaptureStartupTimeoutMs = 10000;
+inline constexpr uint64_t kCaptureStallTimeoutMs = 5000;
+
+constexpr bool CaptureAudioMissing(uint64_t startedMs, uint64_t lastPacketMs, uint64_t nowMs) noexcept {
+    if (startedMs == 0) return false;
+    const bool received = lastPacketMs != 0 && lastPacketMs >= startedMs;
+    const uint64_t since = received ? lastPacketMs : startedMs;
+    return nowMs >= since && nowMs - since >= (received ? kCaptureStallTimeoutMs : kCaptureStartupTimeoutMs);
+}
+
 class AudioEngine {
 public:
     static constexpr int kSampleRate = 48000;
@@ -76,6 +86,7 @@ public:
     bool Start(const AudioConfig& config, std::string& error);
     void Stop();
     bool Running() const { return running_.load(std::memory_order_acquire); }
+    bool CaptureMissing(uint64_t nowMs) const;
     bool OwnsDevice(SDL_AudioDeviceID id) const;
 
     void SetVolume(int master, int left, int right);
@@ -139,6 +150,8 @@ private:
     std::atomic<uint64_t> underrunFrames_{0};
     std::atomic<uint64_t> trimEvents_{0};
     std::atomic<uint64_t> captureCallbacks_{0};
+    std::atomic<uint64_t> startedMs_{0};
+    std::atomic<uint64_t> lastCaptureMs_{0};
     std::atomic<uint32_t> lastCapturePacketFrames_{0};
 };
 

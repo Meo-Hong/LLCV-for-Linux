@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-07 23:52+0900\n"
+"POT-Creation-Date: 2026-12-20 21:36+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -114,6 +114,10 @@ msgstr "A caixa de diálogo de pastas não está disponível: %s"
 #: src/app/App.cpp
 msgid "Audio restored."
 msgstr "Áudio restaurado."
+
+#: src/app/App.cpp
+msgid "No audio input · check Audio → Capture audio device"
+msgstr "Sem entrada de áudio · verifique Áudio → Dispositivo de áudio de captura"
 
 #: src/app/App.cpp
 msgid "LLCV capture playback is active."
@@ -271,6 +275,10 @@ msgstr "Áudio de captura"
 #, c-format
 msgid "%s · packet %.2f ms"
 msgstr "%s · pacote %.2f ms"
+
+#: src/app/App.cpp
+msgid " · no audio data"
+msgstr " · sem dados de áudio"
 
 #: src/app/App.cpp
 msgid "Device buffer"
@@ -439,31 +447,9 @@ msgstr "Não foi possível iniciar a captura: "
 msgid ""
 "\n"
 "\n"
-"40 fps capture is enabled. This device, resolution or format may reject 40 "
-"fps or report a different rate. Uncheck Video → 40 fps capture to retry with "
-"the normal frame-rate selection. The diagnostic log tells a format rejection "
-"apart from other startup errors."
-msgstr ""
-"\n"
-"\n"
-"A captura a 40 fps está ativada. Este dispositivo, resolução ou formato pode "
-"recusar 40 fps ou informar outra taxa. Desmarque Vídeo → Captura a 40 fps "
-"para tentar novamente com a seleção normal de taxa de quadros. O log de "
-"diagnóstico distingue uma recusa de formato de outros erros de inicialização."
-
-#: src/app/App.cpp
-msgid ""
-"\n"
-"\n"
-"30 fps was requested directly because the driver does not list it. The "
-"driver rejected it or applied another rate. Choose a listed frame rate or "
-"turn off Video → Allow unlisted FPS."
-msgstr ""
-"\n"
-"\n"
-"Foram solicitados 30 fps diretamente porque o driver não os lista. O driver "
-"recusou ou aplicou outra taxa. Escolha uma taxa de quadros da lista ou "
-"desative Vídeo → Permitir FPS não listados."
+"The selected forced rate may not be supported. Select Auto or a listed rate "
+"under Video → Frame rate, then try again."
+msgstr "\n\nO dispositivo pode não aceitar a taxa forçada selecionada. Selecione Automático ou uma taxa da lista em Vídeo → Taxa de quadros e tente de novo."
 
 #: src/app/App.cpp
 #, c-format
@@ -701,6 +687,10 @@ msgid "Nothing was recorded."
 msgstr "Nada foi gravado."
 
 #: src/app/App.cpp
+msgid "Recording cancelled."
+msgstr "Gravação cancelada."
+
+#: src/app/App.cpp
 msgid "CMAA2 → NIS unavailable · using the normal path"
 msgstr "CMAA2 → NIS indisponível · usando a saída normal"
 
@@ -770,6 +760,10 @@ msgstr "entrada de captura instável, exibindo os originais"
 #: src/app/App.cpp
 msgid "no stable frame cadence, showing originals"
 msgstr "sem padrão estável de quadros, exibindo os originais"
+
+#: src/app/App.cpp
+msgid "still picture, showing originals"
+msgstr "imagem parada, exibindo os originais"
 
 #: src/app/App.cpp
 msgid "120 Hz capture, showing originals"
@@ -884,16 +878,11 @@ msgid "Another application is using the capture device"
 msgstr "Outro aplicativo está usando o dispositivo de captura"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Leave it off for normal viewing."
-msgstr "Deixe desativada para a visualização normal."
-
-#: src/ui/SettingsScreen.cpp
 msgid ""
-"When checked, 40 fps is requested instead of the frame-rate selection; "
-"unchecking restores that selection."
-msgstr ""
-"Quando marcada, 40 fps são solicitados em vez da taxa de quadros "
-"selecionada; ao desmarcar, essa seleção é restaurada."
+"Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
+"fps (forced) requests it directly. Capture may not start if the device "
+"rejects it."
+msgstr "Selecione 40 fps em Vídeo → Taxa de quadros. Se o dispositivo não a listar, 40 fps (forçado) a solicita diretamente. A captura pode não iniciar se o dispositivo a recusar."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -924,11 +913,9 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Adds 30 fps to the frame-rate list when the driver does not list it. Off by "
-"default."
-msgstr ""
-"Adiciona 30 fps à lista de taxas de quadros quando o driver não os lista. "
-"Desativada por padrão."
+"If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
+"requests it directly."
+msgstr "Se o dispositivo não listar 30 fps, 30 fps (forçado) em Vídeo → Taxa de quadros a solicita diretamente."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -940,12 +927,8 @@ msgstr ""
 "aviso."
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
-"software."
-msgstr ""
-"Desative primeiro a captura a 40 fps. Ela não converte 60 fps em 30 fps por "
-"software."
+msgid "It does not convert 60 fps to 30 fps in software."
+msgstr "Não converte 60 fps em 30 fps por software."
 
 #: src/ui/SettingsScreen.cpp
 msgid "After starting, check Actual FPS in the Tab diagnostics."
@@ -1198,42 +1181,26 @@ msgid "Pixel format"
 msgstr "Formato de pixel"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (NV12 first · recommended)"
-msgstr "Automático (NV12 primeiro · recomendado)"
+msgid "Auto (recommended)"
+msgstr "Automático (recomendado)"
 
 #: src/ui/SettingsScreen.cpp
 msgid "Frame rate"
 msgstr "Taxa de quadros"
 
 #: src/ui/SettingsScreen.cpp
-msgid "More##frameOptions"
-msgstr "Mais##frameOptions"
+msgid "40 fps (forced)"
+msgstr "40 fps (forçado)"
 
 #: src/ui/SettingsScreen.cpp
-msgid "Auto (highest uncompressed rate)"
-msgstr "Automático (maior taxa sem compressão)"
-
-#: src/ui/SettingsScreen.cpp
-msgid "30 fps · direct request"
-msgstr "30 fps · solicitação direta"
-
-#: src/ui/SettingsScreen.cpp
-msgid "40 fps capture"
-msgstr "Captura a 40 fps"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps)"
-msgstr "Permitir FPS não listados (30 fps)"
+msgid "30 fps (forced)"
+msgstr "30 fps (forçado)"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Direct request: 30 fps. This is not a support confirmation. Start stops with "
-"a notice if the driver rejects it or applies another rate; check Actual FPS "
-"in the Tab diagnostics."
-msgstr ""
-"Solicitação direta: 30 fps. Não é uma confirmação de compatibilidade. "
-"Iniciar é interrompido com um aviso se o driver recusar ou aplicar outra "
-"taxa; confira “FPS reais” no diagnóstico (Tab)."
+"Forced rates ask the device for a rate it did not list. If capture does not "
+"start, select Auto or a listed rate."
+msgstr "Taxas forçadas pedem ao dispositivo uma taxa que ele não lista. Se a captura não iniciar, selecione Automático ou uma taxa da lista."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1244,25 +1211,9 @@ msgstr ""
 "outra taxa por conta própria."
 
 #: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is requested instead of the frame-rate selection. Uncheck to restore "
-"it."
-msgstr ""
-"40 fps são solicitados em vez da taxa de quadros selecionada. Desmarque para "
-"voltar à seleção anterior."
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"40 fps is not in the detected list. Start checks whether the driver accepts "
-"it; if not, LLCV shows an error instead of using another rate."
-msgstr ""
-"40 fps não está na lista detectada. Ao clicar em Iniciar, verifica-se se o "
-"driver aceita; caso contrário, o LLCV mostra um erro em vez de usar outra "
-"taxa."
-
-#: src/ui/SettingsScreen.cpp
-msgid "Allow unlisted FPS (30 fps) is on (More)."
-msgstr "“Permitir FPS não listados (30 fps)” está ativado (Mais)."
+#, c-format
+msgid "Higher FPS available with MJPEG (%s fps) under Pixel format."
+msgstr "Há mais FPS disponíveis com MJPEG (%s fps) em Formato de pixel."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -1292,10 +1243,6 @@ msgstr "Modo de escala"
 #: src/ui/SettingsScreen.cpp
 msgid "Color matrix"
 msgstr "Matriz de cor"
-
-#: src/ui/SettingsScreen.cpp
-msgid "Auto (recommended)"
-msgstr "Automático (recomendado)"
 
 #: src/ui/SettingsScreen.cpp
 msgid "SDR color range"
@@ -1384,13 +1331,20 @@ msgid ""
 "60 Hz for 30 or 60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the "
 "GPU is fast enough. 120 fps and uncertain games show the original frames. "
 "Rechecked after a signal gap, never while recording."
-msgstr "Abre 1920 × 1080 a 120 Hz para verificar a taxa do jogo e depois captura a 60 Hz os jogos de 30 ou 60 fps: 30 fps vira 60 e 60 fps vira 120 se a GPU for rápida o bastante. Jogos de 120 fps e casos incertos exibem os quadros originais. Verifica de novo após uma interrupção do sinal, nunca durante uma gravação."
+msgstr ""
+"Abre 1920 × 1080 a 120 Hz para verificar a taxa do jogo e depois captura a "
+"60 Hz os jogos de 30 ou 60 fps: 30 fps vira 60 e 60 fps vira 120 se a GPU "
+"for rápida o bastante. Jogos de 120 fps e casos incertos exibem os quadros "
+"originais. Verifica de novo após uma interrupção do sinal, nunca durante uma "
+"gravação."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
 "Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
 "format. The saved capture settings are used."
-msgstr "A detecção automática de FPS requer um modo de 1920 × 1080 a 60 fps em um formato SDR sem compressão. As configurações de captura salvas são usadas."
+msgstr ""
+"A detecção automática de FPS requer um modo de 1920 × 1080 a 60 fps em um "
+"formato SDR sem compressão. As configurações de captura salvas são usadas."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -2157,6 +2111,10 @@ msgstr ""
 "compartilhar."
 
 #: src/ui/SettingsScreen.cpp
+msgid "40 fps capture"
+msgstr "Captura a 40 fps"
+
+#: src/ui/SettingsScreen.cpp
 msgid "Unlisted 30 fps requests"
 msgstr "Solicitações de 30 fps não listados"
 
@@ -2653,6 +2611,101 @@ msgstr "driver + padrão"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "padrão"
+
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "40 fps capture is enabled. This device, resolution or format may reject "
+#~ "40 fps or report a different rate. Uncheck Video → 40 fps capture to "
+#~ "retry with the normal frame-rate selection. The diagnostic log tells a "
+#~ "format rejection apart from other startup errors."
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "A captura a 40 fps está ativada. Este dispositivo, resolução ou formato "
+#~ "pode recusar 40 fps ou informar outra taxa. Desmarque Vídeo → Captura a "
+#~ "40 fps para tentar novamente com a seleção normal de taxa de quadros. O "
+#~ "log de diagnóstico distingue uma recusa de formato de outros erros de "
+#~ "inicialização."
+
+#~ msgid ""
+#~ "\n"
+#~ "\n"
+#~ "30 fps was requested directly because the driver does not list it. The "
+#~ "driver rejected it or applied another rate. Choose a listed frame rate or "
+#~ "turn off Video → Allow unlisted FPS."
+#~ msgstr ""
+#~ "\n"
+#~ "\n"
+#~ "Foram solicitados 30 fps diretamente porque o driver não os lista. O "
+#~ "driver recusou ou aplicou outra taxa. Escolha uma taxa de quadros da "
+#~ "lista ou desative Vídeo → Permitir FPS não listados."
+
+#~ msgid "Leave it off for normal viewing."
+#~ msgstr "Deixe desativada para a visualização normal."
+
+#~ msgid ""
+#~ "When checked, 40 fps is requested instead of the frame-rate selection; "
+#~ "unchecking restores that selection."
+#~ msgstr ""
+#~ "Quando marcada, 40 fps são solicitados em vez da taxa de quadros "
+#~ "selecionada; ao desmarcar, essa seleção é restaurada."
+
+#~ msgid ""
+#~ "Adds 30 fps to the frame-rate list when the driver does not list it. Off "
+#~ "by default."
+#~ msgstr ""
+#~ "Adiciona 30 fps à lista de taxas de quadros quando o driver não os lista. "
+#~ "Desativada por padrão."
+
+#~ msgid ""
+#~ "Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in "
+#~ "software."
+#~ msgstr ""
+#~ "Desative primeiro a captura a 40 fps. Ela não converte 60 fps em 30 fps "
+#~ "por software."
+
+#~ msgid "Auto (NV12 first · recommended)"
+#~ msgstr "Automático (NV12 primeiro · recomendado)"
+
+#~ msgid "More##frameOptions"
+#~ msgstr "Mais##frameOptions"
+
+#~ msgid "Auto (highest uncompressed rate)"
+#~ msgstr "Automático (maior taxa sem compressão)"
+
+#~ msgid "30 fps · direct request"
+#~ msgstr "30 fps · solicitação direta"
+
+#~ msgid "Allow unlisted FPS (30 fps)"
+#~ msgstr "Permitir FPS não listados (30 fps)"
+
+#~ msgid ""
+#~ "Direct request: 30 fps. This is not a support confirmation. Start stops "
+#~ "with a notice if the driver rejects it or applies another rate; check "
+#~ "Actual FPS in the Tab diagnostics."
+#~ msgstr ""
+#~ "Solicitação direta: 30 fps. Não é uma confirmação de compatibilidade. "
+#~ "Iniciar é interrompido com um aviso se o driver recusar ou aplicar outra "
+#~ "taxa; confira “FPS reais” no diagnóstico (Tab)."
+
+#~ msgid ""
+#~ "40 fps is requested instead of the frame-rate selection. Uncheck to "
+#~ "restore it."
+#~ msgstr ""
+#~ "40 fps são solicitados em vez da taxa de quadros selecionada. Desmarque "
+#~ "para voltar à seleção anterior."
+
+#~ msgid ""
+#~ "40 fps is not in the detected list. Start checks whether the driver "
+#~ "accepts it; if not, LLCV shows an error instead of using another rate."
+#~ msgstr ""
+#~ "40 fps não está na lista detectada. Ao clicar em Iniciar, verifica-se se "
+#~ "o driver aceita; caso contrário, o LLCV mostra um erro em vez de usar "
+#~ "outra taxa."
+
+#~ msgid "Allow unlisted FPS (30 fps) is on (More)."
+#~ msgstr "“Permitir FPS não listados (30 fps)” está ativado (Mais)."
 
 #, c-format
 #~ msgid ""

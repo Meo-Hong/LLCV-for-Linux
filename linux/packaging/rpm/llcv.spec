@@ -18,7 +18,7 @@
 %endif
 
 Name:           llcv
-Version:        2.5.2
+Version:        2.5.6
 Release:        1
 Summary:        Low-latency viewer for USB HDMI capture devices
 
@@ -164,6 +164,16 @@ tools/build-ncnn-static.sh "$PWD/obj-ncnn"
 %{_prefix}/lib/udev/rules.d/70-llcv-elgato-hid.rules
 
 %changelog
+* Sun Dec 20 2026 Meohong <busimh001@gmail.com> - 2.5.6-1
+- Follow the Windows LLCV 2.5.3 to 2.5.6 updates.
+- Forced 40 and 30 fps are frame-rate list entries; the More popup is gone.
+- Notice when the capture audio device sends no data while video plays.
+- Reopen the capture device once after a temporary start error.
+- Auto format compares uncompressed rates up to 60 fps; MJPEG hint.
+- Auto-detect FPS: originals for still pictures, faster resume, finer
+  original pacing for 60->120.
+- Fix a stale "30 -> 120" FPS counter and F5 needing two presses.
+
 * Mon Dec 07 2026 Meohong <busimh001@gmail.com> - 2.5.2-1
 - Follow the Windows LLCV 2.5.2 update for RIFE Vulkan.
 - Auto-detect FPS while interpolating: 120 Hz check, 60 Hz capture for 30

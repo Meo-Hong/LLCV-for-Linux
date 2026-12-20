@@ -3,7 +3,7 @@
 > [한국어](README.ko.md)
 
 LLCV shows video and audio from USB (UVC/V4L2) HDMI capture devices with low
-latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.5.2 viewer
+latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.5.6 viewer
 by [seria-aa](https://github.com/seria-aa/LowLatencyCaptureViewer). The
 reference device is the AVerMedia Live Gamer ULTRA S GC553Pro. The reference
 desktop is Ubuntu 26.04 (GNOME, Wayland).
@@ -16,18 +16,29 @@ desktop is Ubuntu 26.04 (GNOME, Wayland).
 > [this repository's issues](https://github.com/Meo-Hong/LLCV-for-Linux/issues),
 > not in the original repository.
 
-## What's new in 2.5.2
+## What's new in 2.5.6
 
-- **Auto-detect FPS for frame interpolation**: choose **Auto-detect FPS** as the
-  capture rate while interpolating. LLCV opens 1080p at 120 Hz to find the
-  game's frame rate, then captures 30 and 60 fps games at 60 Hz and
-  interpolates 30 → 60 or 60 → 120 fps. 120 fps games play their original
-  frames. See [Auto-detect FPS](#auto-detect-fps).
-- **FPS counter shows the source rate**: F now shows how often the picture
-  changes per second (the game's FPS). While generated frames are shown it
-  shows both, for example `30 → 60`.
+- **Forced rates in the list**: when the device does not list 40 or 30 fps,
+  **Video → Capture → Frame rate** offers **40 fps (forced)** and
+  **30 fps (forced)** directly. The **More** button is gone. See
+  [Forced frame rates](#forced-frame-rates).
+- **Notice when no audio arrives**: while video plays but the capture audio
+  device sends no data, a notice appears and Tab shows it too.
+- **Capture start retry**: a temporary error while opening the device (busy,
+  I/O error, timeout and similar) reopens the same device once.
+- **Auto format compares up to 60 fps**: with Auto pixel format and Auto frame
+  rate, LLCV picks the faster uncompressed format up to 60 fps. When MJPEG
+  allows a higher rate, the settings say so.
+- **Auto-detect FPS**: a still picture shows the original frames, and
+  interpolation resumes sooner when the picture moves again at the same 30 or
+  60 fps as before.
+- **Fixes**: the FPS counter no longer keeps an old value such as `30 → 120`
+  after returning from a 60 fps screen to a 30 fps game, and F5 in
+  fullscreen returns to a capture-sized window with one press.
 
-Full list: [release notes](release-notes/v2.5.2.md). 2.5.1 added the
+Full list: [release notes](release-notes/v2.5.6.md). 2.5.2 added
+[Auto-detect FPS](#auto-detect-fps) for RIFE frame interpolation and the
+source → shown FPS counter ([2.5.2 notes](release-notes/v2.5.2.md)). 2.5.1 added the
 [FPS counter](#fps-counter) (F), picture changes in Tab and steadier
 interpolation ([2.5.1 notes](release-notes/v2.5.1.md)). 2.4.0 added
 [RIFE frame interpolation](#frame-interpolation) (F7) and the MP4 length index
@@ -76,11 +87,11 @@ Download the file for your system from
 
 | File | Install on | Command |
 | --- | --- | --- |
-| `llcv_2.5.2_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.2_amd64.deb` |
-| `llcv_2.5.2_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.5.2_arm64.deb` |
-| `llcv_2.5.2_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.5.2_raspberrypi-32bit_armhf.deb` |
-| `llcv-2.5.2-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.5.2-1.x86_64.rpm` |
-| `llcv-2.5.2-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.2-1-x86_64.pkg.tar.zst` |
+| `llcv_2.5.6_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.6_amd64.deb` |
+| `llcv_2.5.6_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.5.6_arm64.deb` |
+| `llcv_2.5.6_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.5.6_raspberrypi-32bit_armhf.deb` |
+| `llcv-2.5.6-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.5.6-1.x86_64.rpm` |
+| `llcv-2.5.6-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.6-1-x86_64.pkg.tar.zst` |
 
 - Installing a `.deb` also registers the LLCV APT repository, so later
   versions arrive through `apt upgrade` or Software Updater. For `.rpm` and
@@ -154,8 +165,15 @@ resolution and format. P010 needs Linux 7.1 or newer (see [HDR](#hdr)).
 
 ### Explicit frame rates
 
-**Auto** picks the highest uncompressed rate, as before. When a specific rate
-is selected, LLCV asks the driver for exactly that rate:
+**Auto (recommended)** picks the highest uncompressed rate. When the pixel
+format is Auto as well, LLCV compares the uncompressed formats only up to
+60 fps, picks the faster one (NV12 on a tie) and opens its highest rate. For
+example, NV12 up to 10 fps and YUYV up to 60 fps starts with YUYV, while
+NV12 at 60 fps and YUYV at 120 fps starts with NV12. When no uncompressed
+format reaches 60 fps and MJPEG is faster, the settings show **Higher FPS
+available with MJPEG (N fps) under Pixel format.**
+
+When a specific rate is selected, LLCV asks the driver for exactly that rate:
 
 - If the device does not list it for the selected resolution and format (for
   example after changing the resolution), the list shows it as
@@ -166,39 +184,27 @@ is selected, LLCV asks the driver for exactly that rate:
   input rate when the device delivers well above the requested rate for
   several seconds. The log records the same.
 
-**40 fps capture** and **Allow unlisted FPS (30 fps)** are under **More**
-beside the frame rate. The button is highlighted when one of them is on.
+### Forced frame rates
 
-### 40 fps capture
+When the device does not list 40 or 30 fps for the selected resolution and
+format, the frame-rate list ends with **40 fps (forced)** and
+**30 fps (forced)**, shown in the accent color. When the device lists the
+rate, choose the ordinary entry.
 
-**Video → Capture → Frame rate → More → 40 fps capture** is off by default. When checked, LLCV
-asks the capture driver for 40 fps instead of the frame-rate selection.
-Unchecking it restores that selection.
-
-- 40 fps can be requested even when the device does not list it. Support
-  depends on the device, resolution and pixel format.
-- On **Start**, LLCV checks that the driver actually set 40 fps. If the
-  driver rejects it or sets another rate, LLCV shows an error and does not
-  fall back to another rate. Uncheck the option and start again.
+- It is a direct request, not a support confirmation. Support depends on the
+  device, resolution and pixel format.
+- On **Start**, LLCV checks that the driver actually set that rate. If the
+  driver rejects it or sets another rate, LLCV does not fall back to another
+  rate; startup stops with a notice to select **Auto** or a listed rate.
 - It does not interpolate frames, lock a game to 40 fps, or replace VRR. A
-  40 fps game can also be viewed with 120 fps capture, so the option is not
-  required for it.
+  40 fps game can also be viewed with 120 fps capture, so the forced rate is
+  not required for it. It does not convert 60 fps to 30 fps in software
+  either.
 - Check the measured input rate under **Actual FPS** in the Tab diagnostics.
-
-### Unlisted 30 fps requests
-
-**Video → Capture → Frame rate → More → Allow unlisted FPS (30 fps)** is off
-by default. When it is
-checked and the driver does not list 30 fps for the selected resolution and
-format, the frame-rate list gains **30 fps · direct request**, shown in the
-accent color.
-
-- It is a direct request, not a support confirmation. On **Start**, LLCV checks
-  the rate the driver set. If the driver rejects 30 fps or applies another
-  rate, startup stops with a notice instead of using another rate.
-- Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in
-  software.
-- After starting, check **Actual FPS** in the Tab diagnostics.
+- **40 fps capture** turned on in an earlier version becomes
+  **40 fps (forced)**, and **Allow unlisted FPS** with 30 fps selected becomes
+  **30 fps (forced)**. **Allow unlisted FPS** without 30 fps selected is
+  turned off.
 
 ## SDR color range
 
@@ -268,7 +274,7 @@ about half a frame later than without interpolation.
   the Raspberry Pi packages do not.
 - **Capture.** While interpolation is on, playback opens the capture at
   1920 × 1080 with the selected pixel format. **Capture rate while
-  interpolating** offers **Same as Frame rate** (the default; 40 fps capture
+  interpolating** offers **Same as Frame rate** (the default; 40 fps (forced)
   and explicit rates from 24 to 60 fps are kept, other choices use Auto),
   **Auto** (the highest listed rate from 24 to 60 fps), **Auto-detect FPS**
   (see below) and the rates the device lists. The saved video settings do not
@@ -706,12 +712,15 @@ and settings show the assigned keys.
   8-bit format is captured. Select P010, use **Force HDR10**, or turn off HDR
   on the source.
 - **No sound.** Check **Audio → Capture audio device**. Auto mode selects the
-  audio device of the same USB device as the video.
+  audio device of the same USB device as the video. When video plays but the
+  capture audio device sends no data for 10 seconds, or stops for 5 seconds
+  or more, a **No audio input** notice appears and Tab adds **no audio data**
+  to the capture audio line.
 - **Crackling audio.** Raise the PCM buffer target in 5 ms steps.
-- **40 fps capture will not start.** The driver rejected 40 fps for this
+- **40 fps (forced) will not start.** The driver rejected 40 fps for this
   device, resolution or format, or set another rate. Read the error and the
   `40 fps request` line in the diagnostic log, then choose another resolution
-  or format, or uncheck **40 fps capture**.
+  or format, or select **Auto** or a listed rate.
 - **Recording is unavailable or greyed out.** The package was built without
   FFmpeg (RHEL family), or no encoder works for the chosen codec. With the
   `.deb` packages, CPU recording is H.264 only. For hardware
@@ -725,9 +734,9 @@ and settings show the assigned keys.
   `mesa-va-drivers-freeworld` from RPM Fusion for H.264 and HEVC.
 - **Recording stops with "could not keep up".** Lower **Resolution limit** or
   **Frame-rate limit**, or use a hardware encoder.
-- **Unlisted 30 fps will not start.** The driver rejected 30 fps or applied
+- **30 fps (forced) will not start.** The driver rejected 30 fps or applied
   another rate. Read the `Direct 30 fps request` line in the diagnostic log,
-  then choose a listed rate or uncheck **Allow unlisted FPS**.
+  then select **Auto** or a listed rate.
 - **A shortcut does not work.** Click the viewer to focus LLCV, then check
   the keys under **Settings → Guide & logs**. Video-only actions do nothing in
   audio-only mode. If you forget the settings key, open settings from the

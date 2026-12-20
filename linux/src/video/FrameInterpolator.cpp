@@ -3,6 +3,7 @@
 #include "diagnostics/Logger.h"
 #include "platform/Paths.h"
 #include "video/rife/RifeBackend.h"
+#include "video/InterpolationTimingPolicy.h"
 #include "video/rife/RifeHistoryPolicy.h"
 
 #include <SDL3/SDL_video.h>
@@ -239,7 +240,9 @@ GLuint FrameInterpolator::Submit(GLuint source, int width, int height, double fp
         const auto step = rife_test::PlanInputHistory(s.previousArrival, arrivalUs,
                                                       static_cast<int>(std::lround(fps)), s.history);
         s.previousArrival = arrivalUs;
-        const int64_t deadline = slotUs > 0 ? arrivalUs + slotUs - 1000 : arrivalUs + HalfFrameUs(fps);
+        const int64_t deadline =
+            slotUs > 0 ? rife_test::RifeAutoDeadlineUs(arrivalUs, static_cast<int>(std::lround(fps)), slotUs)
+                       : arrivalUs + HalfFrameUs(fps);
         const auto kind = rife_test::CanGeneratePair(step.pairReady, NowUs(), deadline)
                               ? rife_vulkan::JobKind::Generate
                               : rife_vulkan::JobKind::HistoryOnly;

@@ -530,9 +530,10 @@ std::optional<ResolvedMode> ResolveMode(const CaptureDevice& device, const ModeR
         if (!IsCompressed(mode->format)) pool.push_back(mode);
     }
     if (pool.empty()) pool = candidates;
+    const auto score = [](const CaptureMode* mode) { return std::min(mode->rates.front().Milli(), 60000); };
     const CaptureMode* best = pool.front();
     for (const CaptureMode* mode : pool) {
-        if (mode->rates.front().Fps() > best->rates.front().Fps() + 0.01) best = mode;
+        if (score(mode) > score(best) + 100) best = mode;
     }
     return make(best, best->rates.front());
 }

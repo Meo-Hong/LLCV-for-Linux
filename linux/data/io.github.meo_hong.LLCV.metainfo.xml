@@ -41,6 +41,18 @@
   </provides>
   <content_rating type="oars-1.1"/>
   <releases>
+    <release version="2.5.6" date="2026-12-20">
+      <description>
+        <p>Follows the Windows LLCV 2.5.3 to 2.5.6 updates.</p>
+        <ul>
+          <li>Forced 40 fps and 30 fps capture can be chosen directly from the frame-rate list.</li>
+          <li>A notice appears when video plays but the capture audio device sends no data.</li>
+          <li>A temporary error while opening the capture device is retried once.</li>
+          <li>Auto-detect FPS shows the original frames for still pictures and resumes interpolation sooner.</li>
+          <li>The FPS counter no longer keeps an old value, and F5 leaves fullscreen in one press.</li>
+        </ul>
+      </description>
+    </release>
     <release version="2.5.2" date="2026-12-07">
       <description>
         <p>Follows the Windows LLCV 2.5.2 update.</p>

@@ -206,6 +206,11 @@ AppSettings LoadSettings(const std::filesystem::path& path) {
     s.frameRateMilli = ReadInt(v, "Video.FrameRateMilli", s.frameRateMilli, 0, 1000000);
     s.capture40Fps = ReadBool(v, "Video.Capture40Fps", s.capture40Fps);
     s.allowUnlistedFps = ReadBool(v, "Video.AllowUnlistedFps", s.allowUnlistedFps);
+    if (s.capture40Fps) {
+        s.allowUnlistedFps = false;
+        s.frameRateMilli = 40000;
+    }
+    if (s.allowUnlistedFps && std::abs(s.frameRateMilli - 30000) > 10) s.allowUnlistedFps = false;
     s.presentationMode = ReadEnum(v, "Video.Presentation", kPresentation, s.presentationMode);
     s.scalingMode = ReadEnum(v, "Video.Scaling", kScaling, s.scalingMode);
     if (v.count("Video.ColorMatrix") || v.count("Video.SdrRange")) {

@@ -1,3 +1,27 @@
+llcv (2.5.6) resolute; urgency=medium
+
+  * Follow the Windows LLCV 2.5.3 to 2.5.6 updates. NVIDIA VFG and VSR items
+    do not apply, and multichannel downmixing is already done by PipeWire.
+  * Forced rates are frame-rate list entries: "40 fps (forced)" and
+    "30 fps (forced)" appear when the device does not list them. The More
+    popup is removed; earlier 40 fps and unlisted 30 fps settings carry over.
+  * Show a notice and a Tab note when video plays but the capture audio device
+    sends no data for 10 s at start or 5 s after data stopped.
+  * Reopen the same capture device once after EBUSY, EIO, EPIPE, EPROTO or
+    ETIMEDOUT on start.
+  * Auto pixel format with Auto frame rate compares uncompressed formats only
+    up to 60 fps; the settings point to MJPEG when it offers a higher rate.
+  * Auto-detect FPS shows originals for still pictures, resumes a known 30 or
+    60 fps pattern sooner, compares partly moving frames faster and paces the
+    original after a 60 -> 120 midpoint more precisely.
+  * The FPS counter measures shown frames per segment and resets on source
+    changes, so it no longer shows a stale "30 -> 120".
+  * F5 from fullscreen or a maximized window restores a capture-sized window
+    in one press. Cancelling a recording before any data shows "Recording
+    cancelled." instead of an error.
+
+ -- Meohong <busimh001@gmail.com>  Sun, 20 Dec 2026 12:00:00 +0900
+
 llcv (2.5.2) resolute; urgency=medium
 
   * Follow the Windows LLCV 2.5.2 update for RIFE Vulkan. NVIDIA VFG and VSR

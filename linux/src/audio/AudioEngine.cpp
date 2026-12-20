@@ -160,6 +160,8 @@ bool AudioEngine::Start(const AudioConfig& config, std::string& error) {
     outputName_ = StreamDeviceName(playbackStream_, config.outputDevice);
     outputDeviceFrames_ = DeviceFrames(playbackStream_);
     captureDeviceFrames_ = DeviceFrames(captureStream_);
+    lastCaptureMs_.store(0, std::memory_order_relaxed);
+    startedMs_.store(platform::MonotonicMs(), std::memory_order_release);
     running_ = true;
     SDL_ResumeAudioStreamDevice(captureStream_);
     SDL_ResumeAudioStreamDevice(playbackStream_);
@@ -171,8 +173,15 @@ bool AudioEngine::Start(const AudioConfig& config, std::string& error) {
     return true;
 }
 
+bool AudioEngine::CaptureMissing(uint64_t nowMs) const {
+    return running_.load(std::memory_order_acquire) &&
+           CaptureAudioMissing(startedMs_.load(std::memory_order_acquire),
+                               lastCaptureMs_.load(std::memory_order_acquire), nowMs);
+}
+
 void AudioEngine::Stop() {
     running_ = false;
+    startedMs_.store(0, std::memory_order_release);
     if (captureStream_) {
         SDL_DestroyAudioStream(captureStream_);
         captureStream_ = nullptr;
@@ -258,6 +267,7 @@ void AudioEngine::OnCapture(SDL_AudioStream* stream) {
         }
         captureCallbacks_.fetch_add(1, std::memory_order_relaxed);
         lastCapturePacketFrames_.store(static_cast<uint32_t>(frames), std::memory_order_relaxed);
+        lastCaptureMs_.store(platform::MonotonicMs(), std::memory_order_release);
     }
 }
 

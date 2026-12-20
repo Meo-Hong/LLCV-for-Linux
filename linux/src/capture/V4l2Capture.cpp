@@ -99,6 +99,7 @@ V4l2Capture::~V4l2Capture() {
 bool V4l2Capture::Start(const CaptureConfig& config, FrameMailbox& mailbox,
                         std::function<void()> onFrame, std::string& error) {
     Stop();
+    startErrno_ = 0;
     config_ = config;
     mailbox_ = &mailbox;
     onFrame_ = std::move(onFrame);
@@ -164,7 +165,7 @@ void V4l2Capture::SetStatus(std::string message) {
 bool V4l2Capture::OpenDevice(std::string& error) {
     fd_ = open(config_.devicePath.c_str(), O_RDWR | O_NONBLOCK | O_CLOEXEC);
     if (fd_ < 0) {
-        error = DeviceError(config_.devicePath.c_str(), errno);
+        error = DeviceError(config_.devicePath.c_str(), startErrno_ = errno);
         return false;
     }
 
@@ -176,7 +177,7 @@ bool V4l2Capture::OpenDevice(std::string& error) {
     format.fmt.pix.pixelformat = fourcc;
     format.fmt.pix.field = V4L2_FIELD_ANY;
     if (Ioctl(fd_, VIDIOC_S_FMT, &format) < 0) {
-        error = DeviceError("VIDIOC_S_FMT", errno);
+        error = DeviceError("VIDIOC_S_FMT", startErrno_ = errno);
         CloseDevice();
         return false;
     }
@@ -265,7 +266,7 @@ bool V4l2Capture::OpenDevice(std::string& error) {
     request.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     request.memory = V4L2_MEMORY_MMAP;
     if (Ioctl(fd_, VIDIOC_REQBUFS, &request) < 0 || request.count < 2) {
-        error = DeviceError("VIDIOC_REQBUFS", errno ? errno : ENOMEM);
+        error = DeviceError("VIDIOC_REQBUFS", startErrno_ = errno ? errno : ENOMEM);
         CloseDevice();
         return false;
     }
@@ -277,14 +278,14 @@ bool V4l2Capture::OpenDevice(std::string& error) {
         buffer.memory = V4L2_MEMORY_MMAP;
         buffer.index = index;
         if (Ioctl(fd_, VIDIOC_QUERYBUF, &buffer) < 0) {
-            error = DeviceError("VIDIOC_QUERYBUF", errno);
+            error = DeviceError("VIDIOC_QUERYBUF", startErrno_ = errno);
             CloseDevice();
             return false;
         }
         void* data = mmap(nullptr, buffer.length, PROT_READ | PROT_WRITE, MAP_SHARED, fd_,
                           buffer.m.offset);
         if (data == MAP_FAILED) {
-            error = DeviceError("mmap", errno);
+            error = DeviceError("mmap", startErrno_ = errno);
             CloseDevice();
             return false;
         }
@@ -292,7 +293,7 @@ bool V4l2Capture::OpenDevice(std::string& error) {
     }
     for (uint32_t index = 0; index < request.count; ++index) {
         if (!Requeue(index)) {
-            error = DeviceError("VIDIOC_QBUF", errno);
+            error = DeviceError("VIDIOC_QBUF", startErrno_ = errno);
             CloseDevice();
             return false;
         }
@@ -300,7 +301,7 @@ bool V4l2Capture::OpenDevice(std::string& error) {
 
     v4l2_buf_type type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
     if (Ioctl(fd_, VIDIOC_STREAMON, &type) < 0) {
-        error = DeviceError("VIDIOC_STREAMON", errno);
+        error = DeviceError("VIDIOC_STREAMON", startErrno_ = errno);
         CloseDevice();
         return false;
     }
@@ -453,6 +454,17 @@ void V4l2Capture::ObserveContent(const VideoFrame& frame) {
     }
 }
 
+bool V4l2Capture::LastStartRetryable() const {
+    switch (startErrno_) {
+    case EBUSY:
+    case EIO:
+    case EPIPE:
+    case EPROTO:
+    case ETIMEDOUT: return true;
+    default: return false;
+    }
+}
+
 int V4l2Capture::RequestedAutoRate(int64_t nowUs) const {
     const uint64_t pending = pendingAutoRate_.load(std::memory_order_acquire);
     return pending && nowUs - static_cast<int64_t>(pending >> 8) < diagnostics::ContentFrameRateMonitor::kMaxGapUs
@@ -460,7 +472,8 @@ int V4l2Capture::RequestedAutoRate(int64_t nowUs) const {
                : 0;
 }
 
-void V4l2Capture::MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame) {
+void V4l2Capture::MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& frame,
+                                video::FrameReferenceCopy& reference) {
     using Layout = video::Vfg120FrameMatch::Layout;
     size_t rows = static_cast<size_t>(config_.height);
     size_t rowBytes = static_cast<size_t>(config_.width);
@@ -489,7 +502,7 @@ void V4l2Capture::MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& 
     }
     bool same = false;
     if (!frameMatch_.Observe(static_cast<const uint8_t*>(buffers_[index].data), bytesUsed, bytesPerLine_, rowBytes,
-                             rows, same, layout)) {
+                             rows, same, layout, &reference)) {
         frameMatch_.Reset();
         return;
     }
@@ -557,7 +570,10 @@ bool V4l2Capture::DrainAndPublish() {
             frame.contentSequence = contentSequence_;
             frame.contentComparable = false;
             frame.contentSame = false;
-            if (probe_ && video::Near60(connectedRate_)) MatchRawFrame(latest.index, latest.bytesused, frame);
+            video::FrameReferenceCopy reference;
+            if (probe_ && video::Near60(connectedRate_)) {
+                MatchRawFrame(latest.index, latest.bytesused, frame, reference);
+            }
             const video::ColorSpec color = frame.color;
             const uint64_t captureNs = frame.captureNs;
             if (mailbox_->Publish()) counters_.replaced.fetch_add(1, std::memory_order_relaxed);
@@ -566,6 +582,7 @@ bool V4l2Capture::DrainAndPublish() {
             counters_.processingNsTotal.fetch_add(readyNs - dequeueNs, std::memory_order_relaxed);
             counters_.processingSamples.fetch_add(1, std::memory_order_relaxed);
             if (onFrame_) onFrame_();
+            reference.Commit();
             ObserveContent(frame);
             if (RawFrameSink* sink = sink_.load(std::memory_order_acquire)) {
                 RawFrame raw;

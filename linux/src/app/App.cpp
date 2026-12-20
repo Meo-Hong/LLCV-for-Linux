@@ -687,6 +687,15 @@ void App::Update() {
             noSignalShown_ = noSignal;
             redrawFrames_ = std::max(redrawFrames_, 1);
         }
+        const bool audioMissing = !noSignalShown_ && audio_.CaptureMissing(now);
+        if (audioMissing != captureAudioMissing_) {
+            captureAudioMissing_ = audioMissing;
+            if (audioMissing) {
+                Log("[audio] no capture audio packets; continuing video");
+                ShowToast(T("No audio input · check Audio → Capture audio device"), true);
+            }
+            redrawFrames_ = std::max(redrawFrames_, 1);
+        }
     }
 
     if (hdrOutput_.TakePreferredChanged()) {
@@ -745,8 +754,6 @@ void App::UpdateStatistics(uint64_t now) {
     }
     statsCapturedBase_ = captured;
     statsPresentedBase_ = presentedFrames_;
-    generatedPresentedRecently_ = generatedPresentedFrames_ > statsGeneratedBase_;
-    statsGeneratedBase_ = generatedPresentedFrames_;
     statsProcessingNsBase_ = processingNs;
     statsProcessingSamplesBase_ = processingSamples;
     latencySumMs_ = 0.0;
@@ -836,14 +843,14 @@ void App::RenderFrame() {
                     SDL_GL_SwapWindow(window_);
                     ++presentedFrames_;
                     interpolator_.NotePresented();
-                    ++generatedPresentedFrames_;
+                    if (fpsBadgeSampling_) fpsBadgeCadence_.Presented(static_cast<uint64_t>(presentUs), true);
                     if (interpolated.replacesOriginal) {
                         autoPacing_.Generated(frameReadyUs, presentUs, interpolated.sourceFps,
                                               interpolated.captureFps);
                         originalShown = false;
                     } else if (interpolated.nativePaced) {
                         interpolator_.ScheduleOriginalAt(
-                            std::min(presentUs + interpolated.slotUs, frameReadyUs + 2 * interpolated.slotUs - 1000));
+                            video::AutoOriginalTargetUs(frameReadyUs, presentUs, interpolated.slotUs));
                         delayOriginal = true;
                     } else {
                         interpolator_.ScheduleOriginal(interpolationFps_);
@@ -882,6 +889,7 @@ void App::RenderFrame() {
     if (frameCaptureNs && originalShown) {
         ++presentedFrames_;
         const uint64_t now = platform::MonotonicNs();
+        if (fpsBadgeSampling_) fpsBadgeCadence_.Presented(now / 1000, false);
         if (now > frameCaptureNs) {
             latencySumMs_ += static_cast<double>(now - frameCaptureNs) / 1.0e6;
             ++latencySamples_;
@@ -981,11 +989,14 @@ void App::DrawAudioOnly() {
 void App::DrawCommonOverlays() {
     const uint64_t now = platform::MonotonicMs();
     float topLeftBottom = 0.0f;
+    const bool wasSampling = fpsBadgeSampling_;
+    fpsBadgeSampling_ = FpsBadgeVisible();
     if (diagnosticsVisible_) {
         ui::DrawDiagnostics(BuildDiagnostics(), settings_.shortcuts, fonts_, scale_);
-    } else if (FpsBadgeVisible()) {
+    } else if (fpsBadgeSampling_) {
         topLeftBottom = ui::DrawFpsBadge(BadgeRates(now), fonts_, scale_);
     }
+    if (wasSampling && !fpsBadgeSampling_) fpsBadgeCadence_.Reset();
     const float hudAlpha = FadeAlpha(now, volumeHudUntilMs_);
     if (hudAlpha > 0.0f) {
         ui::DrawVolumeHud(settings_.volumePercent, playbackMuted_ || (settings_.muteWhenBackground && !focused_),
@@ -1073,7 +1084,8 @@ std::vector<ui::DiagnosticsLine> App::BuildDiagnostics() const {
                          Format("SDL3 %s · %s", status.driver.c_str(), status.outputName.c_str())});
         lines.push_back({T("Capture audio"),
                          Format(T("%s · packet %.2f ms"), status.captureName.c_str(),
-                                FramesToMs(status.lastCapturePacketFrames))});
+                                FramesToMs(status.lastCapturePacketFrames)) +
+                             (captureAudioMissing_ ? T(" · no audio data") : "")});
         lines.push_back({T("Device buffer"),
                          Format(T("output %.2f ms · input %.2f ms"),
                                 FramesToMs(static_cast<uint64_t>(std::max(status.outputDeviceFrames, 0))),
@@ -1349,8 +1361,9 @@ bool App::StartSession(std::string& error) {
         case settings::HdrChromaLocation::Auto: renderer_.SetP010ChromaSiting(video::ChromaSiting::Center); break;
         }
         std::string captureError;
-        bool started = capture_.Start(configure(interpolationCapture_ ? interpolationCapture40_ : settings_.capture40Fps),
-                                      mailbox_, [this] { NotifyFrame(); }, captureError);
+        startupRetried_ = false;
+        bool started =
+            StartCapture(configure(interpolationCapture_ ? interpolationCapture40_ : settings_.capture40Fps), captureError);
         if (!started && autoContent_ && autoFallback_) {
             Log("[hdmi-auto] %d fps capture rejected (%s); restoring %d fps", autoRate_, captureError.c_str(),
                 autoFallback_);
@@ -1359,7 +1372,7 @@ bool App::StartSession(std::string& error) {
             activeMode_ = ResolveAutoContentMode(*device, settings_, autoRate_);
             if (activeMode_) {
                 captureError.clear();
-                started = capture_.Start(configure(false), mailbox_, [this] { NotifyFrame(); }, captureError);
+                started = StartCapture(configure(false), captureError);
             }
         }
         if (!started && interpolationCapture_) {
@@ -1370,8 +1383,7 @@ bool App::StartSession(std::string& error) {
             activeMode_ = capture::ResolveMode(*device, RequestFromSettings(settings_));
             if (activeMode_) {
                 captureError.clear();
-                started = capture_.Start(configure(settings_.capture40Fps), mailbox_, [this] { NotifyFrame(); },
-                                         captureError);
+                started = StartCapture(configure(settings_.capture40Fps), captureError);
             }
         }
         if (!started && !activeMode_) {
@@ -1380,14 +1392,9 @@ bool App::StartSession(std::string& error) {
         }
         if (!started) {
             error = std::string(T("Could not start capture: ")) + captureError;
-            if (settings_.capture40Fps) {
-                error += T("\n\n40 fps capture is enabled. This device, resolution or format may reject 40 fps or "
-                           "report a different rate. Uncheck Video → 40 fps capture to retry with the normal frame-rate "
-                           "selection. The diagnostic log tells a format rejection apart from other startup errors.");
-            } else if (activeMode_->directRequest) {
-                error += T("\n\n30 fps was requested directly because the driver does not list it. The driver rejected "
-                           "it or applied another rate. Choose a listed frame rate or turn off Video → Allow unlisted "
-                           "FPS.");
+            if (settings_.capture40Fps || activeMode_->directRequest) {
+                error += T("\n\nThe selected forced rate may not be supported. Select Auto or a listed rate under "
+                           "Video → Frame rate, then try again.");
             } else if (activeMode_->exactRate) {
                 error += Format(T("\n\nRequested capture rate: %s fps. A different rate is not used automatically. "
                                   "Select Auto or another supported rate to retry. The diagnostic log shows the failed "
@@ -1425,9 +1432,8 @@ bool App::StartSession(std::string& error) {
     renderer_.Reset();
     newVideoFrame_ = false;
     presentedFrames_ = 0;
-    generatedPresentedFrames_ = 0;
-    statsGeneratedBase_ = 0;
-    generatedPresentedRecently_ = false;
+    fpsBadgeCadence_.Reset();
+    fpsBadgeSourceFps_ = 0;
     RestartContentSampling();
     statsWindowStartMs_ = 0;
     statsCapturedBase_ = 0;
@@ -1446,6 +1452,7 @@ bool App::StartSession(std::string& error) {
     ++interpolationIntent_;
     lastMouseMoveMs_ = sessionStartMs_;
     noSignalShown_ = false;
+    captureAudioMissing_ = false;
     lastCaptureState_ = capture_.State();
     helpVisible_ = false;
     screen_ = settings_.audioOnly ? Screen::AudioOnly : Screen::Video;
@@ -1668,6 +1675,16 @@ capture::CaptureConfig App::CaptureConfigFor(const std::string& devicePath, bool
     config.autoContent = autoContent_;
     config.rejectedRate = autoRejected_;
     return config;
+}
+
+bool App::StartCapture(const capture::CaptureConfig& config, std::string& error) {
+    if (capture_.Start(config, mailbox_, [this] { NotifyFrame(); }, error)) return true;
+    if (startupRetried_ || !capture_.LastStartRetryable()) return false;
+    startupRetried_ = true;
+    Log("[capture] initial device failure (%s); reopening the same device once", error.c_str());
+    SDL_Delay(250);
+    error.clear();
+    return capture_.Start(config, mailbox_, [this] { NotifyFrame(); }, error);
 }
 
 bool App::OpenAutoCapture(const capture::CaptureDevice& device) {
@@ -2351,8 +2368,8 @@ void App::PollRecording() {
             }
             break;
         case recording::Event::Kind::Empty:
-            error = true;
-            message = T("Nothing was recorded.");
+            error = event->failure != recording::Failure::None;
+            message = error ? T("Nothing was recorded.") : T("Recording cancelled.");
             break;
         }
         Log("[recording] %s", message.c_str());
@@ -2443,6 +2460,7 @@ bool App::UsesInterpolationCapture() const {
 App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoContentInput& input) {
     using Slot = video::Vfg120Cadence::Slot;
     InterpolatedFrame result;
+    fpsBadgeSourceFps_ = 0;
     const bool wanted = settings_.interpolation && settings_.interpolationPlayback &&
                         video::FrameInterpolator::Built() && !settings_.audioOnly;
     if (!wanted) {
@@ -2487,6 +2505,7 @@ App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoConten
     interpolator_.Configure(settings_.rifeHud != settings::RifeHud::Off,
                             settings_.rifeHud == settings::RifeHud::LumaChroma);
     if (eligible && !nativeContent60) {
+        fpsBadgeSourceFps_ = autoPlan_.SourceFps();
         interpolationIssue_.clear();
         switch (autoPlan_.slot) {
         case Slot::Unlocked:
@@ -2498,12 +2517,18 @@ App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoConten
             autoReason_ = autoPlan_.slot == Slot::UnstableInput ? T("unstable capture input, showing originals")
                                                                  : T("no stable frame cadence, showing originals");
             return result;
+        case Slot::Still:
+            interpolator_.DiscardPair();
+            interpolator_.MarkPassthrough();
+            autoReason_ = T("still picture, showing originals");
+            return result;
+        case Slot::Prime:
         case Slot::Seed:
             interpolator_.DiscardPair();
             [[fallthrough]];
         case Slot::Start: {
             autoReason_.clear();
-            const int sourceFps = autoPlan_.SourceFps();
+            const int sourceFps = autoPlan_.InputFps();
             const int64_t slotUs = video::VfgAutoMidpointSlotUs(captureFps, sourceFps);
             result.generated = interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(),
                                                     renderer_.ImageHeight(), sourceFps, arrivalUs,
@@ -2550,6 +2575,7 @@ App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoConten
         return result;
     }
     const int64_t slotUs = nativeContent60 ? video::VfgAutoMidpointSlotUs(captureFps, 60) : 0;
+    fpsBadgeSourceFps_ = nativeContent60 ? 60 : captureFps;
     result.generated = interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(), renderer_.ImageHeight(),
                                             nativeContent60 ? 60.0 : interpolationFps_, arrivalUs,
                                             interpolationIntent_, slotUs);
@@ -2644,14 +2670,14 @@ void App::RestartContentSampling() {
     if (++contentSession_ == 0) ++contentSession_;
 }
 
-ui::FpsBadgeRates App::BadgeRates(uint64_t nowMs) const {
+ui::FpsBadgeRates App::BadgeRates(uint64_t nowMs) {
     const bool requested = settings_.interpolation && settings_.interpolationPlayback;
-    const bool generated = requested && generatedPresentedRecently_;
     int detected = capture_.ContentRateTenths(nowMs);
     if (const int source = AutoSourceFps(); requested && (source == 30 || source == 60 || source == 120)) {
         detected = source * 10;
     }
-    return ui::FpsBadgeDisplayRates(detected, presentFps_, generated);
+    return fpsBadgeCadence_.Prepare(platform::MonotonicNs() / 1000, detected, requested ? fpsBadgeSourceFps_ : 0,
+                                    contentSession_, interpolationIntent_);
 }
 
 bool App::FpsBadgeVisible() const {
@@ -2741,6 +2767,11 @@ void App::RestoreOneToOne() {
         return;
     }
     if (fullscreen_) SetFullscreen(false);
+    SDL_SyncWindow(window_);
+    if (SDL_GetWindowFlags(window_) & (SDL_WINDOW_MAXIMIZED | SDL_WINDOW_MINIMIZED)) {
+        SDL_RestoreWindow(window_);
+        SDL_SyncWindow(window_);
+    }
     if (!ApplyVideoWindowSize(false)) {
         ShowToast(T("A 1:1 window does not fit this monitor, so it was reduced to fit."), true);
     }

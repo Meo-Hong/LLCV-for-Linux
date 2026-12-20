@@ -6,7 +6,9 @@
 #include "ui/HdrSupport.h"
 #include "ui/Theme.h"
 
+#include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -48,6 +50,59 @@ struct FpsBadgeRates {
 };
 
 FpsBadgeRates FpsBadgeDisplayRates(int detectedTenths, double submittedFps, bool generated);
+
+class FpsBadgeCadence {
+public:
+    void Reset() { *this = {}; }
+
+    FpsBadgeRates Prepare(uint64_t nowUs, int detectedTenths, int sourceFps, uint32_t session, uint64_t intent) {
+        const FpsBadgeRates original = FpsBadgeDisplayRates(detectedTenths, 0, false);
+        if (sourceFps <= 0 || std::abs(detectedTenths - sourceFps * 10) > std::max(5, sourceFps / 2)) {
+            Reset();
+            return original;
+        }
+        if (sourceFps != sourceFps_ || session != session_ || intent != intent_ ||
+            (started_ && nowUs - lastPresentUs_ > 150'000)) {
+            Reset();
+            sourceFps_ = sourceFps;
+            session_ = session;
+            intent_ = intent;
+        }
+        return measured_ > 0 ? FpsBadgeDisplayRates(sourceFps * 10, measured_, true) : original;
+    }
+
+    void Presented(uint64_t nowUs, bool generated) {
+        if (!sourceFps_) return;
+        if (!started_ || nowUs - lastPresentUs_ > 150'000) {
+            started_ = true;
+            startUs_ = lastPresentUs_ = nowUs;
+            count_ = 0;
+            generated_ = false;
+            measured_ = 0;
+            return;
+        }
+        lastPresentUs_ = nowUs;
+        ++count_;
+        generated_ |= generated;
+        const uint64_t elapsed = nowUs - startUs_;
+        if (elapsed < 500'000) return;
+        measured_ = generated_ ? count_ * 1'000'000.0 / static_cast<double>(elapsed) : 0;
+        startUs_ = nowUs;
+        count_ = 0;
+        generated_ = false;
+    }
+
+private:
+    int sourceFps_ = 0;
+    uint32_t session_ = 0;
+    uint64_t intent_ = 0;
+    uint64_t startUs_ = 0;
+    uint64_t lastPresentUs_ = 0;
+    unsigned count_ = 0;
+    double measured_ = 0;
+    bool started_ = false;
+    bool generated_ = false;
+};
 float DrawFpsBadge(FpsBadgeRates rates, const FontSet& fonts, float scale);
 void DrawToast(const std::string& text, bool error, float alpha, float scale);
 void DrawCenterNotice(const std::string& title, const std::string& detail, const FontSet& fonts, float scale);

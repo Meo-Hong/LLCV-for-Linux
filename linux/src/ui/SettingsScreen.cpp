@@ -141,8 +141,8 @@ void PathRow(const char* label, const std::string& path, const char* buttonLabel
 }
 
 constexpr const char* kCapture40Guide[] = {
-    N_("Leave it off for normal viewing."),
-    N_("When checked, 40 fps is requested instead of the frame-rate selection; unchecking restores that selection."),
+    N_("Select 40 fps under Video → Frame rate. If the device does not list it, 40 fps (forced) requests it "
+       "directly. Capture may not start if the device rejects it."),
     N_("Support is checked on Start. If the driver rejects it or connects at another rate, LLCV shows an error "
        "instead of falling back to another FPS."),
     N_("It does not interpolate frames, lock a game to 40 fps, or replace VRR."),
@@ -151,10 +151,10 @@ constexpr const char* kCapture40Guide[] = {
 };
 
 constexpr const char* kUnlistedFpsGuide[] = {
-    N_("Adds 30 fps to the frame-rate list when the driver does not list it. Off by default."),
+    N_("If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate requests it directly."),
     N_("It is a direct request, not a support confirmation. If the driver rejects 30 fps or applies another rate, "
        "Start stops with a notice."),
-    N_("Turn off 40 fps capture first. It does not convert 60 fps to 30 fps in software."),
+    N_("It does not convert 60 fps to 30 fps in software."),
     N_("After starting, check Actual FPS in the Tab diagnostics."),
 };
 
@@ -452,7 +452,7 @@ void SettingsScreen::DrawVideo(AppSettings& s, const SettingsContext& context) {
 
             Row(T("Pixel format"));
             const auto formats = capture::FormatsAt(*device, s.videoWidth, s.videoHeight);
-            std::vector<std::string> formatItems{T("Auto (NV12 first · recommended)")};
+            std::vector<std::string> formatItems{T("Auto (recommended)")};
             std::vector<settings::PixelFormatChoice> formatChoices{settings::PixelFormatChoice::Auto};
             for (const auto format : formats) {
                 formatItems.push_back(FormatLabel(format));
@@ -480,27 +480,29 @@ void SettingsScreen::DrawVideo(AppSettings& s, const SettingsContext& context) {
             Row(T("Frame rate"));
             const auto rates = capture::RatesAt(*device, s.videoWidth, s.videoHeight,
                                                 app::FormatFromChoice(s.pixelFormat));
-            const char* moreLabel = T("More##frameOptions");
-            const float moreWidth = ButtonWidth(moreLabel);
-            ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - moreWidth - ImGui::GetStyle().ItemSpacing.x);
-            ImGui::BeginDisabled(s.capture40Fps);
-            std::vector<std::string> rateItems{T("Auto (highest uncompressed rate)")};
+            const int choice = app::OrdinaryRateChoice(s);
+            std::vector<std::string> rateItems{T("Auto (recommended)")};
             std::vector<int> rateValues{0};
-            int rateIndex = s.frameRateMilli == 0 ? 0 : -1;
+            int rateIndex = choice == 0 ? 0 : -1;
+            const auto forcedTarget = [](int value) {
+                return value == settings::kForced40FpsChoice ? 40000
+                       : value == settings::kForced30FpsChoice ? capture::kDirectRequestFpsMilli
+                                                                : value;
+            };
             for (const auto& rate : rates) {
                 rateItems.push_back(capture::FormatRate(rate) + " fps");
                 rateValues.push_back(rate.Milli());
-                if (s.frameRateMilli > 0 && std::abs(rate.Milli() - s.frameRateMilli) <= 10) {
+                if (choice != 0 && std::abs(rate.Milli() - forcedTarget(choice)) <= 10) {
                     rateIndex = static_cast<int>(rateValues.size()) - 1;
                 }
             }
-            int directIndex = -1;
-            if (s.allowUnlistedFps && !s.capture40Fps && !rates.empty() &&
-                !capture::ListsFpsMilli(rates, capture::kDirectRequestFpsMilli)) {
-                rateItems.push_back(T("30 fps · direct request"));
-                rateValues.push_back(capture::kDirectRequestFpsMilli);
-                directIndex = static_cast<int>(rateValues.size()) - 1;
-                if (std::abs(s.frameRateMilli - capture::kDirectRequestFpsMilli) <= 10) rateIndex = directIndex;
+            int forcedIndex = -1;
+            for (const int forced : {settings::kForced40FpsChoice, settings::kForced30FpsChoice}) {
+                if (rates.empty() || capture::ListsFpsMilli(rates, forcedTarget(forced))) continue;
+                rateItems.push_back(forced == settings::kForced40FpsChoice ? T("40 fps (forced)")
+                                                                           : T("30 fps (forced)"));
+                rateValues.push_back(forced);
+                if (choice == forced) rateIndex = forcedIndex = static_cast<int>(rateValues.size()) - 1;
             }
             const bool rateUnavailable = rateIndex < 0;
             if (rateUnavailable) {
@@ -509,51 +511,26 @@ void SettingsScreen::DrawVideo(AppSettings& s, const SettingsContext& context) {
                 rateValues.push_back(s.frameRateMilli);
                 rateIndex = static_cast<int>(rateItems.size()) - 1;
             }
-            if (Combo("##frameRate", rateIndex, rateItems, directIndex)) {
-                s.frameRateMilli = rateValues[static_cast<size_t>(rateIndex)];
+            if (Combo("##frameRate", rateIndex, rateItems, forcedIndex)) {
+                app::ApplyOrdinaryRateChoice(s, rateValues[static_cast<size_t>(rateIndex)]);
             }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            const bool frameOptionsActive = s.capture40Fps || s.allowUnlistedFps;
-            if (frameOptionsActive) ImGui::PushStyleColor(ImGuiCol_Text, palette.accent);
-            if (ImGui::Button(moreLabel)) ImGui::OpenPopup("##frameOptionsPopup");
-            if (frameOptionsActive) ImGui::PopStyleColor();
-            if (ImGui::BeginPopup("##frameOptionsPopup")) {
-                ImGui::Checkbox(T("40 fps capture"), &s.capture40Fps);
-                ImGui::SameLine();
-                HelpMarker(kCapture40Guide, std::size(kCapture40Guide));
-                ImGui::BeginDisabled(s.capture40Fps);
-                ImGui::Checkbox(T("Allow unlisted FPS (30 fps)"), &s.allowUnlistedFps);
-                ImGui::EndDisabled();
-                ImGui::SameLine();
-                HelpMarker(kUnlistedFpsGuide, std::size(kUnlistedFpsGuide));
-                ImGui::EndPopup();
-            }
-            if (directIndex >= 0 && rateIndex == directIndex) {
+            if (forcedIndex >= 0) {
                 ValueRow();
-                Note(Keys(T("Direct request: 30 fps. This is not a support confirmation. Start stops with a notice if "
-                            "the driver rejects it or applies another rate; check Actual FPS in the Tab diagnostics.")),
+                Note(T("Forced rates ask the device for a rate it did not list. If capture does not start, select "
+                       "Auto or a listed rate."),
                      palette.accent);
             }
-            if (rateUnavailable && !s.capture40Fps) {
+            if (rateUnavailable) {
                 ValueRow();
                 Note(T("Selected FPS unavailable: select another rate. LLCV does not switch to a different rate on "
                        "its own."),
                      palette.warning);
             }
-            if (s.capture40Fps) {
-                const bool listed = std::any_of(rates.begin(), rates.end(), capture::IsFortyFps);
+            if (const int mjpeg = app::FasterMjpegRateMilli(*device, s)) {
                 ValueRow();
-                if (listed) {
-                    Note(T("40 fps is requested instead of the frame-rate selection. Uncheck to restore it."));
-                } else {
-                    Note(T("40 fps is not in the detected list. Start checks whether the driver accepts it; "
-                           "if not, LLCV shows an error instead of using another rate."),
-                         palette.warning);
-                }
-            } else if (s.allowUnlistedFps && directIndex < 0) {
-                ValueRow();
-                Note(T("Allow unlisted FPS (30 fps) is on (More)."));
+                Note(platform::Format(T("Higher FPS available with MJPEG (%s fps) under Pixel format."),
+                                      capture::FormatRate({1000, static_cast<uint32_t>(mjpeg)}).c_str()),
+                     palette.accent);
             }
 
             ValueRow();

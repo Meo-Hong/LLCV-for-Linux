@@ -1,6 +1,7 @@
 #include "app/ModeSelection.h"
 
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 
 namespace llcv::app {
@@ -50,6 +51,40 @@ bool SelectedFpsUnavailable(const capture::CaptureDevice& device, const settings
     if (request.capture40Fps || request.fpsMilli <= 0 || capture::ResolveMode(device, request)) return false;
     request.fpsMilli = 0;
     return capture::ResolveMode(device, request).has_value();
+}
+
+int OrdinaryRateChoice(const settings::AppSettings& settings) {
+    if (settings.capture40Fps) return settings::kForced40FpsChoice;
+    if (settings.allowUnlistedFps && std::abs(settings.frameRateMilli - capture::kDirectRequestFpsMilli) <= 10) {
+        return settings::kForced30FpsChoice;
+    }
+    return settings.frameRateMilli;
+}
+
+void ApplyOrdinaryRateChoice(settings::AppSettings& settings, int choice) {
+    settings.capture40Fps = choice == settings::kForced40FpsChoice;
+    settings.allowUnlistedFps = choice == settings::kForced30FpsChoice;
+    if (settings.capture40Fps) {
+        settings.frameRateMilli = 40000;
+    } else if (settings.allowUnlistedFps) {
+        settings.frameRateMilli = capture::kDirectRequestFpsMilli;
+    } else {
+        settings.frameRateMilli = choice;
+    }
+}
+
+int FasterMjpegRateMilli(const capture::CaptureDevice& device, const settings::AppSettings& settings) {
+    if (settings.audioOnly || settings.pixelFormat != settings::PixelFormatChoice::Auto ||
+        OrdinaryRateChoice(settings) != 0) {
+        return 0;
+    }
+    const auto mode = capture::ResolveMode(device, RequestFromSettings(settings));
+    if (!mode || capture::IsCompressed(mode->format)) return 0;
+    const auto jpeg = capture::RatesAt(device, settings.videoWidth, settings.videoHeight, capture::PixelFormat::Mjpeg);
+    if (jpeg.empty()) return 0;
+    const int raw = mode->rate.Milli();
+    const int best = jpeg.front().Milli();
+    return raw < 59500 && best > raw + 100 ? best : 0;
 }
 
 int RequestedCaptureFps(const settings::AppSettings& settings) {
