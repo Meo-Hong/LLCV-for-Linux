@@ -231,11 +231,11 @@ constexpr int kSampleRate = 48000;
 constexpr int kChannels = 2;
 constexpr int kBitsPerSample = 16;
 #if defined(LLCV_AUDIO_INPUT_RECOVERY_DIAGNOSTIC)
-constexpr wchar_t kAppVersionLabel[] = L"v2.5.6-audio-recovery-diagnostic";
+constexpr wchar_t kAppVersionLabel[] = L"v2.6.0-audio-recovery-diagnostic";
 #elif defined(LLCV_VSR_EXPERIMENT)
-constexpr wchar_t kAppVersionLabel[] = L"v2.5.6-vsr-test";
+constexpr wchar_t kAppVersionLabel[] = L"v2.6.0-vsr-test";
 #else
-constexpr wchar_t kAppVersionLabel[] = L"v2.5.6";
+constexpr wchar_t kAppVersionLabel[] = L"v2.6.0";
 #endif
 
 constexpr int kRecommendedCaptureBufferMs = 20;
@@ -460,6 +460,7 @@ static std::atomic<int64_t> g_videoAppLatencyUs{-1};
 static std::atomic<int> g_videoConfiguredFps{0};
 static std::atomic<llcv::presentation_ui::PlaybackOutput> g_videoOutputState{};
 static std::atomic<bool> g_directVideoActive{false};
+static std::atomic<bool> g_videoInputMissing{false};
 static std::atomic<HRESULT> g_captureFailureHr{S_OK};
 enum class CaptureStartFailure { Other, Audio, Combined };
 static std::atomic<CaptureStartFailure> g_captureStartFailure{CaptureStartFailure::Other};
@@ -5425,7 +5426,7 @@ struct DirectD3D11Renderer {
         const bool vfg=IsVfg(scale);
         const bool eligible=UseAutoContentPairing(autoFpsCaptureRate,captureFps)&&
             !decoded&&SupportsVfg120Size(captureWidth,captureHeight)&&
-            !hdrOutput&&requested.load(std::memory_order_acquire)&&
+            requested.load(std::memory_order_acquire)&&
             (vfg ? (adapterVendor==0x10de && llcv::presentation::VfgPresentationBlock(g_settings.presentationMode,30,
                 g_settings.presentationMode==PresentationMode::VSync?VfgRefreshHz():0,
                 presentationReadiness.Enabled(),true)==llcv::presentation::VfgBlock::None) :
@@ -5435,7 +5436,7 @@ struct DirectD3D11Renderer {
 #ifdef LLCV_VFG_PACING_DIAGNOSTIC
         // Observe real captures even on a mismatched monitor. Never override
         // display eligibility: a predicted slot is not a generated Present.
-        observe|=g_vfgCadenceSmoke && !decoded && !hdrOutput &&
+        observe|=g_vfgCadenceSmoke && !decoded &&
             SupportsVfg120Size(captureWidth,captureHeight) && VfgAutoCaptureRate(captureFps);
 #endif
         bool same = false;
@@ -5495,7 +5496,7 @@ struct DirectD3D11Renderer {
                 videoContext1->VideoProcessorGetStreamMirror(processor,0,&mirror,&flipX,&flipY);
                 if(mirror)videoContext1->VideoProcessorSetStreamMirror(processor,0,FALSE,FALSE,FALSE);
                 videoContext1->VideoProcessorSetStreamColorSpace1(processor,0,DXGI_COLOR_SPACE_RGB_FULL_G22_NONE_P709);
-            }else if(generatedInput){
+            }else if(generatedInput && !hdrOutput){
                 // NV12 SDR does not initialize the optional videoContext1.
                 // Its RGB midpoint uses the same legacy full-range contract as
                 // this processor's SDR output; restore source YUV state below.
@@ -5515,7 +5516,7 @@ struct DirectD3D11Renderer {
                 videoContext1->VideoProcessorSetStreamColorSpace1(processor,0,savedRgb);
                 if(vulkanRgb&&mirror)videoContext1->VideoProcessorSetStreamMirror(processor,0,mirror,flipX,flipY);
             }
-            else if(generatedInput)videoContext->VideoProcessorSetStreamColorSpace(processor,0,&savedColor);
+            else if(generatedInput && !hdrOutput)videoContext->VideoProcessorSetStreamColorSpace(processor,0,&savedColor);
 #endif
         }
 #ifdef LLCV_VSR_EXPERIMENT
@@ -5677,7 +5678,7 @@ struct DirectD3D11Renderer {
                 case Slot::Prime:
                 case Slot::Seed:
                     // Cache just this endpoint. Never bridge an unknown or long run.
-                    rifeHalf.DiscardAutoPair();
+                    rifeHalf.DiscardAutoPair(interpolationPresenter.plan.SourceFps());
                     [[fallthrough]];
                 case Slot::Start: {
                     const int inputFps=interpolationPresenter.plan.InputFps();
@@ -5706,9 +5707,9 @@ struct DirectD3D11Renderer {
 #endif
                 rifeHalf.Invalidate();status=Status::Off;
             }
-            else if(hdrOutput||
+            else if((hdrOutput && inputFormat!=DXGI_FORMAT_P010)||
 #ifdef LLCV_RIFE_VULKAN
-                (VulkanSelected()&&!SupportsVulkanSdrTexture(inputFormat))||
+                (VulkanSelected()&&!SupportsVulkanTexture(inputFormat))||
 #endif
 #ifdef LLCV_RIFE_OPTIONAL
                 (inputFormat!=DXGI_FORMAT_NV12&&inputFormat!=DXGI_FORMAT_YUY2&&inputFormat!=DXGI_FORMAT_B8G8R8X8_UNORM&&inputFormat!=DXGI_FORMAT_R8G8B8A8_UNORM&&inputFormat!=DXGI_FORMAT_P010)||
@@ -6443,8 +6444,9 @@ static bool AudioOnlyCaptureLoop() {
 // Input arrival is independent of successful presentation (e.g. an occluded window).
 static bool StartupInputWaitExpired(
     bool receivedAnyFrame, std::chrono::steady_clock::time_point now,
-    std::chrono::steady_clock::time_point deadline) {
-    return !receivedAnyFrame && now >= deadline;
+    std::chrono::steady_clock::time_point deadline, bool restoringInput = false) {
+    // A session that already played may simply be waiting for the console to wake.
+    return !restoringInput && !receivedAnyFrame && now >= deadline;
 }
 
 static HRESULT ValidateCaptureLayout(const wchar_t* stage, const AM_MEDIA_TYPE* media,
@@ -6477,7 +6479,8 @@ struct AutoFpsCaptureRetry {
 static bool CanReconnectHdmiCapture() {
     if (!g_running.load(std::memory_order_acquire) || g_presentationClosing.load(std::memory_order_acquire)) return false;
 #ifdef LLCV_RECORDING
-    if (llcv::recording::recorder.Busy()) return false;
+    // Saving can finish before the UI timer posts the final WM_CLOSE.
+    if (llcv::recording::recorder.Busy() || llcv::recording::ControlsClosing()) return false;
 #endif
     return true;
 }
@@ -6508,18 +6511,30 @@ static bool RequestHdmiCaptureRate(AutoFpsCaptureRetry& retry,
 // the DirectShow graph. Only accepting the video-only prompt opts out of audio.
 struct CapturePlaybackSession {
     llcv::capture::CaptureStartup startup;
+    llcv::capture::VideoInputRecovery recovery;
     bool videoOnlyAccepted = false;
     template<class Connect> HRESULT ConnectAudio(Connect&& connect) const {
         return videoOnlyAccepted ? S_FALSE : connect();
     }
-    ~CapturePlaybackSession() { g_screenshots.Stop(); }
+    ~CapturePlaybackSession() {
+        g_videoInputMissing.store(false);
+#ifdef LLCV_RECORDING
+        // A close or failed reopen may precede the first successful Present.
+        {
+            const std::lock_guard lock(g_hdmiRecordingGate);
+            g_hdmiReconnecting = false;
+        }
+#endif
+        g_screenshots.Stop();
+    }
 };
 
 static bool CaptureRenderOnce(CapturePlaybackSession& playback,
                                  const std::wstring& videoId, const std::wstring& audioId,
                                  bool internalOnly, llcv::capture::CaptureOpen& opening,
                                  HWND host, bool smokeVideoOverride, VideoPixelFormat wantedFormat,
-                                 AutoFpsCaptureRetry* retry, DirectD3D11Renderer* retained=nullptr) {
+                                 AutoFpsCaptureRetry* retry, DirectD3D11Renderer* retained=nullptr,
+                                 bool restoringInput=false) {
     g_contentSample.store(0, std::memory_order_relaxed);
     auto preset = CurrentCapturePreset();
     g_hdrFailureDetail.store(nullptr, std::memory_order_release);
@@ -6661,7 +6676,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
         };
         hr=negotiateCapture();
 #ifdef LLCV_RIFE_VULKAN_BUNDLED
-        if (g_rifeCaptureOverride.load(std::memory_order_acquire) && (!retry || !retry->adaptive) &&
+        if (!restoringInput && g_rifeCaptureOverride.load(std::memory_order_acquire) && (!retry || !retry->adaptive) &&
             (FAILED(hr) || !llcv::interpolation::RifeCaptureRateSupported(configuredFps))) {
             fwprintf(stderr,L"[rife-vulkan] FHD input unavailable (0x%08X, %d fps); retrying saved capture settings.\n",
                      static_cast<unsigned>(hr),configuredFps);
@@ -6915,7 +6930,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
             llcv::capture::VideoSampleTelemetry{&g_osdTrackingStartMs, &g_videoCapturedFrames,
               &g_videoReplacedFrames});
         auto& latest = *resources.latestVideoSample;
-        if (retry && retry->adaptive && rawSdr && llcv::video::VfgAutoCaptureRate(configuredFps)) {
+        if (retry && retry->adaptive && (rawSdr || hdrInputMetadataAvailable) && llcv::video::VfgAutoCaptureRate(configuredFps)) {
             try {
                 auto telemetry=llcv::capture::ContentRateTelemetry{
                     SampleDiagnosticContent,&g_contentSession,&g_contentSample};
@@ -6923,7 +6938,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
                 if (g_vfgCadencePattern) telemetry={}; // Keep the injected picture visible to diagnostics.
 #endif
                 hdmiObserver=std::make_unique<llcv::capture::HdmiAutoInputObserver>(
-                    sampleFormat,retry->rejectedRate,telemetry);
+                    sampleFormat,retry->rejectedRate,telemetry,restoringInput);
                 latest.SetHdmiAutoObserver(hdmiObserver.get());
             } catch (const std::bad_alloc&) {
                 fwprintf(stderr,L"[hdmi-auto] could not allocate a probe; keeping the connected capture rate\n");
@@ -7035,9 +7050,9 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
                                                          : L"start combined video and audio capture graph";
         // A driver can deliver its first PCM packet inside Run.
         const auto pcmStart = GetTickCount64();
+        opening.internalAudio = !audioCapture;
         hr = control->Run();
         if (FAILED(hr)) {
-            opening.internalAudio = !audioCapture;
             if (!playback.videoOnlyAccepted)
                 g_captureStartFailure.store(CaptureStartFailure::Combined);
             if (opening.internalAudio || !opening.audioId.empty()) opening.DriverFailure(hr);
@@ -7154,6 +7169,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
         DeferredVideoDiagnostics deferredDiagnostics;
         bool frameReady = false;
         bool observedReadyInput = false;
+        bool waitingForInput = g_videoInputMissing.load();
         std::chrono::steady_clock::time_point admissionPendingSince{};
         const auto firstFrameStart = std::chrono::steady_clock::now();
         const auto firstFrameDeadline = firstFrameStart + std::chrono::seconds(10);
@@ -7237,6 +7253,14 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
                 frameReady = true;
                 observedReadyInput = true;
             }
+#if defined(LLCV_RIFE_TEST) && defined(LLCV_RIFE_VULKAN)
+            // F7-off and loss of input must release boost even if no frame
+            // reaches presentUploaded. Only the render thread touches NVAPI.
+            renderer.rifeHalf.SuspendClockBoost(!llcv::rife_test::requested.load() ||
+                g_presentationMinimized.load() || renderer.occluded ||
+                (!frameReady && resources.events.LastWaitReason() ==
+                    llcv::capture::CaptureGraphEvents::WaitReason::Timeout));
+#endif
             if (resources.events.LastWaitReason() ==
                 llcv::capture::CaptureGraphEvents::WaitReason::PresentationReady)
                 admission.Signaled();
@@ -7262,7 +7286,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
             }
             if (!observedReadyInput &&
                 StartupInputWaitExpired(receivedAnyFrame, std::chrono::steady_clock::now(),
-                                        firstFrameDeadline)) {
+                                        firstFrameDeadline, restoringInput)) {
                 fwprintf(
                     stderr,
                     L"[video] no valid %s input within 10 seconds; rejected samples=%llu expected bytes=%lu.\n",
@@ -7272,6 +7296,35 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
                 if (retry && retry->adaptive) retry->requested=true;
                 initialized = false;
                 break;
+            }
+            // No pixel comparison: even a completely still game publishes
+            // valid samples. Never reopen for a delayed Present or VSync wait.
+            if (receivedAnyFrame && !frameReady && !smokeVideoOverride && !g_unattendedStart.load() &&
+                resources.events.LastWaitReason() == llcv::capture::CaptureGraphEvents::WaitReason::Timeout) {
+                using Recovery = llcv::capture::VideoInputRecovery;
+                const auto nowUs = std::chrono::duration_cast<std::chrono::microseconds>(
+                    std::chrono::steady_clock::now().time_since_epoch()).count();
+                const auto missing = latest.MissingForUs(nowUs);
+                if (!waitingForInput && missing >= Recovery::WarnUs) {
+                    waitingForInput = true;
+                    g_videoInputMissing.store(true);
+                    fwprintf(stderr, L"[video] waiting for input: gap=%lld ms, rejected samples=%llu\n",
+                             missing/1000, static_cast<unsigned long long>(latest.RejectedSamples()));
+                } else if (missing >= Recovery::ReopenUs) {
+#ifdef LLCV_RECORDING
+                    const std::lock_guard lock(g_hdmiRecordingGate);
+#endif
+                    if (playback.recovery.Request(latest.MissingForUs(nowUs), opening,
+                            playback.videoOnlyAccepted, CanReconnectHdmiCapture() &&
+                            !g_captureAudioRejected.load() && SUCCEEDED(renderer.deviceRemovedReason()))) {
+#ifdef LLCV_RECORDING
+                        g_hdmiReconnecting = true;
+#endif
+                        g_directVideoActive.store(false);
+                        fwprintf(stderr,L"[video] input missing for %lld ms; reopening same device once\n",missing/1000);
+                        break;
+                    }
+                }
             }
 #ifdef LLCV_VSR_RATE_DIAGNOSTIC
             std::chrono::steady_clock::time_point diagnosticAdmissionStart{};
@@ -7334,6 +7387,11 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
             }
             if (!videoSample) {
                 continue;
+            }
+            if (waitingForInput) {
+                waitingForInput = false;
+                g_videoInputMissing.store(false);
+                fwprintf(stderr, L"[video] capture input resumed\n");
             }
 #ifdef LLCV_VSR_RATE_DIAGNOSTIC
             if (DirectD3D11Renderer::afterDiagnosticAdmission) {
@@ -7475,7 +7533,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
 #endif
 #if defined(LLCV_RIFE_TEST) && defined(LLCV_RIFE_OPTIONAL)
                     bool originalOnly = !reference.copy.dst && renderer.autoFpsCaptureRate==60 && llcv::video::Near60(configuredFps) &&
-                        !llcv::rife_test::requested.load() && !renderer.hdrOutput &&
+                        !llcv::rife_test::requested.load() &&
                         g_cmaaNisRequest.load()<0 && g_vsrMode.load()!=llcv::vsr::Mode::On &&
                         !renderer.outputConfigurationChanged() && renderer.captureFramePresented &&
                         g_settings.presentationMode!=PresentationMode::Compatibility;
@@ -7574,7 +7632,7 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
             if (!presentedAnyFrame) {
                 presentedAnyFrame = true;
 #ifdef LLCV_RECORDING
-                if (retry && retry->adaptive) {
+                {
                     const std::lock_guard lock(g_hdmiRecordingGate);
                     g_hdmiReconnecting=false;
                 }
@@ -7586,14 +7644,14 @@ static bool CaptureRenderOnce(CapturePlaybackSession& playback,
             }
         }
         g_videoPcmStartedMs.store(0, std::memory_order_release);
-        const bool reconnect=retry && retry->nextRate;
+        const bool reconnect=(retry && retry->nextRate) || playback.recovery.Pending();
         const auto closeStart=reconnect?GetTickCount64():0;
         deferredDiagnostics.End(!reconnect);
         powerRequest.Reset();
         const auto stopStart=reconnect?GetTickCount64():0;
         const auto stopResult=control->Stop();
         graphStoppedForReconnect=reconnect && stopResult==S_OK;
-        if (reconnect) fwprintf(stderr,L"[hdmi-auto] before graph stop=%llu ms · graph Stop=%llu ms (0x%08X)\n",
+        if (retry && retry->nextRate) fwprintf(stderr,L"[hdmi-auto] before graph stop=%llu ms · graph Stop=%llu ms (0x%08X)\n",
             stopStart-closeStart,GetTickCount64()-stopStart,static_cast<unsigned>(stopResult));
     } while (false);
 
@@ -7662,8 +7720,19 @@ static bool CaptureRenderAttempt(CapturePlaybackSession& playback,
     return playback.startup.Run(g_settings.captureDeviceId, g_settings.captureAudioDeviceId,
         [&](const std::wstring& video, const std::wstring& audio, bool internalOnly,
             llcv::capture::CaptureOpen& opening) {
-            return CaptureRenderOnce(playback, video, audio, internalOnly, opening,
-                                     host, smokeVideoOverride, wantedFormat, retry, retained);
+            const bool started = CaptureRenderOnce(playback, video, audio, internalOnly, opening,
+                                                   host, smokeVideoOverride, wantedFormat, retry, retained);
+            if (!playback.recovery.TakeRequest() || !started || !CanReconnectHdmiCapture())
+                return started;
+            // The old graph and callbacks have been released. Do not run
+            // automatic device selection or HDMI mode fallback on a failed reopen.
+            g_videoConfiguredFps.store(0, std::memory_order_release);
+            llcv::capture::CaptureOpen restored;
+            const bool ok = CaptureRenderOnce(playback, opening.videoId, opening.audioId,
+                opening.internalAudio, restored, host, smokeVideoOverride, wantedFormat,
+                retry, retained, true);
+            if (!ok && retry) retry->requested = false;
+            return ok;
         }, [&] {
             // Leave mode rejection to HDMI rate negotiation. Never replay a
             // user's response to a prompt or restart after the first packet.
@@ -8523,9 +8592,14 @@ static int ApplyCaptureFrameRateSelection(const SettingsDialogState& state, AppS
         item=*state.frameRateBeforeVsrLimit;
         if(item==OrdinaryCaptureRateChoice(settings))return vsrSessionRate;
     }
+    if (item==llcv::settings::kVsrAutoCaptureRate) item=kDetectGameFpsChoice;
     int detectionRate = 0;
 #if defined(LLCV_RIFE_TEST) && defined(LLCV_RIFE_OPTIONAL)
-    if (item == kDetectGameFpsChoice) detectionRate = AutoFpsCaptureRate(state);
+    if (item == kDetectGameFpsChoice) {
+        detectionRate = AutoFpsCaptureRate(state);
+        if (!detectionRate && !settings.detectGameFrameRate && settings.pixelFormat==VideoPixelFormat::P010)
+            detectionRate=llcv::settings::kVsrMaxCaptureRate;
+    }
 #endif
     llcv::settings_ui::ApplyOrdinaryChoice(settings, static_cast<int>(item), detectionRate);
     return vsrSessionRate;
@@ -8550,7 +8624,8 @@ static bool SettingsVideoSelectionAvailable(const SettingsDialogState* state) {
     if(fps==kDetectGameFpsChoice)return CanSelectGameFpsDetection(*state);
 #endif
     const bool vsrLimited=SettingsVsrLimitsCaptureRate(*state);
-    const bool cappedAuto=vsrLimited && fps==llcv::settings::kVsrAutoCaptureRate;
+    const bool cappedAuto=(vsrLimited || format==VideoPixelFormat::P010) &&
+        fps==llcv::settings::kVsrAutoCaptureRate;
     const bool directRequest = llcv::settings::ForcedCaptureRate(fps)!=0;
     if (!directRequest && vsrLimited && !cappedAuto && !VsrCaptureRateSupported(fps))
         return false;
@@ -8970,6 +9045,10 @@ static void UpdateVideoCapabilityStatus(SettingsDialogState* state) {
     const bool suggestMjpeg = supported && !audioOnly && !rifeInput &&
         !SettingsVsrLimitsCaptureRate(*state) && selectedFormat == VideoPixelFormat::Auto &&
         SelectedCaptureFrameRate(state) == 0 && llcv::video::FasterMjpegRate(state->pixelFormats);
+    if (supported && !audioOnly && !rifeInput && selectedFormat==VideoPixelFormat::P010 &&
+        !SettingsVsrLimitsCaptureRate(*state) && SelectedCaptureFrameRate(state)==llcv::settings::kVsrAutoCaptureRate)
+        llcv::settings_ui::SetSettingsText(state->unlistedFpsStatus, IsEnglishUi()
+            ? L"HDR10: up to 60 fps without FPS detection" : L"HDR10: FPS 자동 인식 없이 최대 60fps로 캡처");
     if (incompatibleOutput) {
         llcv::settings_ui::SetSettingsText(state->unlistedFpsStatus, IsEnglishUi()
             ? L"No P010 HDR10 in Compatibility"
@@ -9059,7 +9138,9 @@ static void PopulateRifeCaptureFrameRates(SettingsDialogState* state) {
     // Temporary FHD capture does not save the hidden ordinary/VSR picker.
     // Inherit the same original rate that RequestedVideoFrameRate will use.
     const int rate = llcv::interpolation::RifeCaptureChoice(g_settings,state->rifeCaptureFrameRate);
-    llcv::settings_ui::PopulateRifeCaptureRatePicker(state->rifeCaptureFps, state->english, rate, rates,
+    llcv::settings_ui::PopulateRifeCaptureRatePicker(state->rifeCaptureFps, state->english,
+        format==VideoPixelFormat::P010 && rate==kDetectGameFpsChoice &&
+            std::find(rates.begin(),rates.end(),60)==rates.end() ? 0 : rate, rates,
         llcv::video::DetectableFormat(format));
 }
 #endif
@@ -9080,6 +9161,10 @@ static void PopulateFrameRateCombo(SettingsDialogState* state) {
         }
     }
     const bool vsrLimited = SettingsVsrLimitsCaptureRate(*state);
+    // In the ordinary picker capped Auto is only the temporary HDR
+    // representation of the SDR detection choice, never an INI value.
+    if (!state->frameRateBeforeVsrLimit && desiredFrameRate==llcv::settings::kVsrAutoCaptureRate)
+        desiredFrameRate=kDetectGameFpsChoice;
     if (vsrLimited) {
         if (!state->frameRateBeforeVsrLimit) state->frameRateBeforeVsrLimit=desiredFrameRate;
         desiredFrameRate=state->vsrFrameRateDraft.value_or(g_settings.vsrCaptureFrameRate);
@@ -9093,6 +9178,13 @@ static void PopulateFrameRateCombo(SettingsDialogState* state) {
         desiredFrameRate=*state->frameRateBeforeVsrLimit;
         state->frameRateBeforeVsrLimit.reset();
     }
+    bool detectAvailable = false;
+#if defined(LLCV_RIFE_TEST) && defined(LLCV_RIFE_OPTIONAL)
+    detectAvailable = CanSelectGameFpsDetection(*state);
+#endif
+    if (!vsrLimited && SelectedPixelFormat(state)==VideoPixelFormat::P010 &&
+        desiredFrameRate==kDetectGameFpsChoice && !detectAvailable)
+        desiredFrameRate=llcv::settings::kVsrAutoCaptureRate;
     SendMessageW(state->frameRateCombo, CB_RESETCONTENT, 0, 0);
     if (state->pixelFormats.empty()) {
         const LRESULT noModeIndex = SendMessageW(
@@ -9109,10 +9201,6 @@ static void PopulateFrameRateCombo(SettingsDialogState* state) {
         return;
     }
     using llcv::settings_ui::RateProfile;
-    bool detectAvailable = false;
-#if defined(LLCV_RIFE_TEST) && defined(LLCV_RIFE_OPTIONAL)
-    detectAvailable = CanSelectGameFpsDetection(*state);
-#endif
     const auto rates = RatesForFormat(*state, SelectedPixelFormat(state));
     llcv::settings_ui::PopulateCaptureRatePicker(state->frameRateCombo, IsEnglishUi(),
         vsrLimited ? RateProfile::Vsr : RateProfile::Ordinary, desiredFrameRate, rates, detectAvailable);
@@ -12687,6 +12775,35 @@ static bool HandleViewerShortcut(HWND hwnd, WPARAM key, LPARAM flags, unsigned m
     return true;
 }
 
+// The normal HUD needs a new frame to draw. Keep this notice on the
+// windowed video host so it also disappears when the host is destroyed.
+static void UpdateVideoInputNotice(HWND host) {
+    if (!host) return;
+    constexpr int noticeId = 1;
+    auto notice = GetDlgItem(host, noticeId);
+    if (!g_videoInputMissing.load() || !IsWindowVisible(host)) {
+        if (notice) DestroyWindow(notice);
+        return;
+    }
+    if (!notice) {
+        std::wstring message = IsEnglishUi() ? L"Waiting for video signal…" : L"영상 신호 대기 중…";
+        if (const auto binding = g_settings.shortcuts[static_cast<size_t>(keys::Action::Settings)]) {
+            message += IsEnglishUi() ? L"    Settings: " : L"    설정: ";
+            message += keys::Label(binding);
+        }
+        notice = CreateWindowExW(WS_EX_TRANSPARENT, L"STATIC", message.c_str(),
+            WS_CHILD | WS_VISIBLE | SS_CENTER | SS_CENTERIMAGE, 0, 0, 0, 0,
+            host, reinterpret_cast<HMENU>(static_cast<INT_PTR>(noticeId)), GetModuleHandleW(nullptr), nullptr);
+        if (notice) SendMessageW(notice, WM_SETFONT,
+            reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)), FALSE);
+    }
+    RECT area{};
+    if (notice && GetClientRect(host, &area)) {
+        const int width = (std::min)(area.right, 340L);
+        SetWindowPos(notice, HWND_TOP, (area.right-width)/2, 12, width, 32, SWP_NOACTIVATE);
+    }
+}
+
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
     switch (msg) {
     case WM_POWERBROADCAST:
@@ -12857,6 +12974,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
             return 0;
         }
         if (wParam == 1) {
+            if (!g_settings.audioOnly) UpdateVideoInputNotice(g_videoHost);
             // This timer is UI-owned. Never rebuild a playing/recording graph
             // just because a source stopped delivering audio packets.
             static bool audioMissing = false;
@@ -13975,9 +14093,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR commandLine, int show) {
 #ifdef LLCV_VSR_RATE_DIAGNOSTIC
     if (smokeTest && g_vsrDiagnosticSmokeTenths > 0) smokeTenths = g_vsrDiagnosticSmokeTenths;
 #endif
-#ifdef LLCV_VFG_PACING_DIAGNOSTIC
     if (smokeTest && std::find(smokeArgs.begin(),smokeArgs.end(),L"--smoke-test-30") != smokeArgs.end())
         smokeTenths = 300;
+#ifdef LLCV_VFG_PACING_DIAGNOSTIC
     if (const auto path=CommandLineOptionValue(L"--smoke-test-original-trace"); !path.empty()) {
         if(!smokeTest || !smokeVideoOverride || g_settings.videoFrameRate!=60 ||
            g_settings.pixelFormat!=VideoPixelFormat::Nv12 || audioOnlySmokeTest ||
@@ -14153,6 +14271,9 @@ int WINAPI wWinMain(HINSTANCE hInst, HINSTANCE, PWSTR commandLine, int show) {
             vulkanScale=preset==L"half"?Scale::Half:Scale::Fast;
             vulkanModelDirectory = models;
             vulkanTraceFile = CommandLineOptionValue(L"--rife-vulkan-trace");
+            if (smokeTest && smokeVideoOverride && g_settings.videoFrameRate==60 &&
+                CommandLineOptionValue(L"--rife-vulkan-detect")==L"on")
+                g_settings.detectGameFrameRate=true;
             const auto hudOption = CommandLineOptionValue(L"--rife-vulkan-hud");
             if (!hudOption.empty() && hudOption != L"on" && hudOption != L"off" && hudOption != L"chroma") return 2;
             vulkanHudChroma = hudOption == L"chroma";

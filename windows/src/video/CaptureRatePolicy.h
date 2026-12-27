@@ -7,7 +7,7 @@
 namespace llcv::video {
 
 constexpr bool DetectableFormat(VideoPixelFormat format) {
-    return format!=VideoPixelFormat::P010 && format!=VideoPixelFormat::Mjpeg;
+    return format!=VideoPixelFormat::Mjpeg;
 }
 
 constexpr bool SupportsContentDetection(int width, int height, VideoPixelFormat format) {
@@ -34,6 +34,8 @@ struct CaptureRatePlan {
         if (detection==Detection::Vsr)
             return DetectableFormat(format) && Near60(connectedFps) ? 60 : 0;
         const int rate=VfgAutoCaptureRate(connectedFps);
+        // Some boards offer only 24–30 Hz in P010. Keep ordinary 2x playback.
+        if (!rate && format==VideoPixelFormat::P010 && interpolation::RifeCaptureRateSupported(connectedFps)) return 0;
         return DetectableFormat(format) && rate ? rate : -1;
     }
 };
@@ -42,9 +44,11 @@ inline CaptureRatePlan PlanCaptureRate(const settings::AppSettings& config,
     int width, int height, int presetFps, CaptureRateSession session) {
     CaptureRatePlan plan;
     const bool supported=SupportsContentDetection(width,height,config.pixelFormat);
+    const bool hdr=config.pixelFormat==VideoPixelFormat::P010;
     if (session.rife) {
         const int choice=interpolation::RifeCaptureChoice(config,config.rifeCaptureFrameRate);
-        const int rate=interpolation::RifeCaptureRate(choice,0,false);
+        const int rate=hdr && choice==settings::kAutoContentRate ? 0 :
+            interpolation::RifeCaptureRate(choice,0,false);
         plan.range={interpolation::kRifeMinCaptureRate,interpolation::kRifeMaxCaptureRate};
         plan.fps=rate ? rate : plan.range.maximum;
         plan.exact=rate>0;
@@ -55,6 +59,7 @@ inline CaptureRatePlan PlanCaptureRate(const settings::AppSettings& config,
         }
         if (plan.probeHdmi && session.hdmiRate==120) {
             plan.fps=session.hdmiRate;
+            plan.exact=true;
             plan.range={plan.fps,plan.fps};
         }
     } else if (session.vsr) {
@@ -69,6 +74,17 @@ inline CaptureRatePlan PlanCaptureRate(const settings::AppSettings& config,
         plan.allowVsrFallback=plan.exact && !plan.unlisted && !fallback;
         if (supported && choice==settings::kVsrAutoContentRate)
             plan.detection=CaptureRatePlan::Detection::Vsr;
+    } else if (hdr && config.detectGameFrameRate && !config.capture40Fps) {
+        plan.range.maximum=plan.fps=settings::kVsrMaxCaptureRate;
+        if (supported) {
+            plan.detection=CaptureRatePlan::Detection::Ordinary;
+            plan.probeHdmi=true;
+            if (session.hdmiRate==120) {
+                plan.range={120,120};
+                plan.fps=120;
+                plan.exact=true;
+            }
+        }
     } else {
         plan.fps=config.capture40Fps ? 40 : session.hdmiRate ? session.hdmiRate :
             config.videoFrameRate>0 ? config.videoFrameRate : presetFps;
