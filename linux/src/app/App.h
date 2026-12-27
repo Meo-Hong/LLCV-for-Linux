@@ -138,6 +138,7 @@ private:
     void ToggleInterpolation();
     bool UsesInterpolationCapture() const;
     bool UsesAutoContentCapture() const;
+    void ReopenVideoInput(uint64_t missingMs);
     capture::CaptureConfig CaptureConfigFor(const std::string& devicePath, bool capture40) const;
     bool OpenAutoCapture(const capture::CaptureDevice& device);
     bool StartCapture(const capture::CaptureConfig& config, std::string& error);
@@ -213,6 +214,8 @@ private:
     uint64_t interpolationIntent_ = 0;
     bool autoContent_ = false;
     bool startupRetried_ = false;
+    bool videoRecoveryUsed_ = false;
+    capture::CaptureConfig captureConfig_;
     int autoRate_ = 0;
     int autoFallback_ = 0;
     int autoRejected_ = 0;

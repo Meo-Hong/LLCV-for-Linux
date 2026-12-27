@@ -4,7 +4,7 @@
 
 LLCV는 USB(UVC/V4L2) HDMI 캡처 장치의 영상과 소리를 낮은 지연으로 표시하는
 뷰어입니다. 이 폴더는 [seria-aa](https://github.com/seria-aa/LowLatencyCaptureViewer)의
-Windows용 LLCV 2.5.6을 Meo-hong이 리눅스용으로 다시 작성한 것입니다.
+Windows용 LLCV 2.6.0을 Meo-hong이 리눅스용으로 다시 작성한 것입니다.
 기준 장치는 AVerMedia Live Gamer ULTRA S GC553Pro이고, 기준 데스크톱은
 Ubuntu 26.04(GNOME, Wayland)입니다.
 
@@ -15,23 +15,21 @@ Ubuntu 26.04(GNOME, Wayland)입니다.
 > [이 저장소의 이슈](https://github.com/Meo-Hong/LLCV-for-Linux/issues)에
 > 남겨 주세요.
 
-## 2.5.6 새 기능
+## 2.6.0 새 기능
 
-- **강제 프레임레이트를 목록에서 선택**: 장치 목록에 40fps나 30fps가 없으면 **영상 → 캡처 →
-  프레임레이트** 목록에 **40 fps (강제)**와 **30 fps (강제)**가 나옵니다. **추가 설정** 버튼은
-  없어졌습니다. [강제 프레임레이트](#강제-프레임레이트)를 참고하세요.
-- **오디오가 들어오지 않으면 안내**: 영상은 나오는데 캡처 오디오 장치에서 데이터가 오지 않으면
-  알림을 띄우고 Tab에도 표시합니다.
-- **캡처 시작 재시도**: 장치를 열 때 일시적인 오류(사용 중, 입출력 오류, 시간 초과 등)가 나면
-  같은 장치로 한 번 더 엽니다.
-- **자동 형식은 60fps까지 비교**: 픽셀 형식과 프레임레이트가 모두 자동이면 비압축 형식 가운데
-  60fps까지 더 빠른 형식을 고릅니다. MJPEG로 더 높은 FPS를 쓸 수 있으면 설정에 안내가 나옵니다.
-- **FPS 자동 인식**: 화면이 멈춰 있는 동안은 원본을 보여 주고, 다시 움직일 때 전과 같은 30·60fps가
-  확인되면 보간을 더 빨리 재개합니다.
-- **고친 문제**: 60fps 화면에서 30fps 게임으로 돌아왔을 때 FPS 표시가 `30 → 120`처럼 이전 값을
-  남기던 문제, 전체화면에서 F5를 두 번 눌러야 캡처 크기 창으로 돌아오던 문제.
+- **HDR10(P010) 프레임 보간**: P010 영상도 RIFE로 보간합니다. HDR 출력에서는 원본을
+  10비트로 보여 주고, 생성 프레임은 8비트 PQ RGB로 만든 뒤 움직이지 않은 부분은 원본의
+  10비트 값으로 되돌립니다. [프레임 보간](#프레임-보간)을 참고하세요.
+- **HDR10에서 FPS 자동 인식**: P010은 120Hz 확인 없이 60Hz로 캡처해 30 → 60, 60 → 120fps로
+  보간합니다. [FPS 자동 인식](#fps-자동-인식)을 참고하세요.
+- **RIFE 그래픽 메모리 감소**: 직전·현재 프레임을 RGBA8로 보관하고 최종 합성을 Vulkan
+  브리지에서 바로 해서 GPU 메모리를 덜 씁니다.
+- **영상이 끊긴 캡처 장치 다시 열기**: 재생 중 영상이 5초 넘게 들어오지 않으면 같은 장치를
+  한 번 다시 엽니다. 녹화 중에는 다시 열지 않습니다.
 
-전체 목록: [릴리스 노트](release-notes/v2.5.6.md). 2.5.2에서는 RIFE 프레임 보간의
+전체 목록: [릴리스 노트](release-notes/v2.6.0.md). 2.5.6에서는 목록에서 고르는
+[강제 프레임레이트](#강제-프레임레이트), 오디오 입력 없음 안내, 캡처 시작 재시도가
+추가되었습니다([2.5.6 릴리스 노트](release-notes/v2.5.6.md)). 2.5.2에서는 RIFE 프레임 보간의
 [FPS 자동 인식](#fps-자동-인식)과 원본 → 화면 FPS 표시가 추가되었습니다
 ([2.5.2 릴리스 노트](release-notes/v2.5.2.md)). 2.5.1에서는 [FPS 표시](#fps-표시)(F),
 Tab의 화면 변화 횟수, 더 안정적인 보간이 추가되었습니다([2.5.1 릴리스 노트](release-notes/v2.5.1.md)).
@@ -79,11 +77,11 @@ Tab의 화면 변화 횟수, 더 안정적인 보간이 추가되었습니다([2
 
 | 파일 | 설치할 OS | 명령 |
 | --- | --- | --- |
-| `llcv_2.5.6_amd64.deb` | Ubuntu 22.04~26.04, Debian 12·13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.6_amd64.deb` |
-| `llcv_2.5.6_arm64.deb` | Raspberry Pi OS 64비트, Debian 12·13 (arm64) | `sudo apt install ./llcv_2.5.6_arm64.deb` |
-| `llcv_2.5.6_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32비트 (trixie) | `sudo apt install ./llcv_2.5.6_raspberrypi-32bit_armhf.deb` |
-| `llcv-2.5.6-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9·10 | `sudo dnf install ./llcv-2.5.6-1.x86_64.rpm` |
-| `llcv-2.5.6-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.6-1-x86_64.pkg.tar.zst` |
+| `llcv_2.6.0_amd64.deb` | Ubuntu 22.04~26.04, Debian 12·13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.6.0_amd64.deb` |
+| `llcv_2.6.0_arm64.deb` | Raspberry Pi OS 64비트, Debian 12·13 (arm64) | `sudo apt install ./llcv_2.6.0_arm64.deb` |
+| `llcv_2.6.0_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32비트 (trixie) | `sudo apt install ./llcv_2.6.0_raspberrypi-32bit_armhf.deb` |
+| `llcv-2.6.0-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9·10 | `sudo dnf install ./llcv-2.6.0-1.x86_64.rpm` |
+| `llcv-2.6.0-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.6.0-1-x86_64.pkg.tar.zst` |
 
 - `.deb`를 설치하면 LLCV APT 저장소도 함께 등록되어, 다음 버전부터는
   `apt upgrade`나 소프트웨어 업데이트로 받습니다. `.rpm`과 Arch는 Releases에서
@@ -243,12 +241,16 @@ Fast를 사용합니다. 캡처한 두 프레임 사이마다 생성 프레임�
 부드러워 보입니다. 게임이 빨라지거나 입력 반응이 좋아지지는 않습니다. 원본
 프레임은 보간하지 않을 때보다 약 반 프레임 늦게 표시됩니다.
 
-- **조건.** 24~60fps의 1920 × 1080 SDR 입력, 저지연 화면 표시 방식, 그리고 같은
-  GPU에서 Vulkan 드라이버와 `GL_EXT_memory_object_fd`·`GL_EXT_semaphore_fd`를
+- **조건.** 24~60fps의 1920 × 1080 입력(SDR 또는 HDR10 P010), 저지연 화면 표시 방식,
+  그리고 같은 GPU에서 Vulkan 드라이버와 `GL_EXT_memory_object_fd`·`GL_EXT_semaphore_fd`를
   지원하는 OpenGL 드라이버가 필요합니다. NVIDIA 드라이버와 Mesa의 radeonsi(AMD)·
-  iris(Intel)가 이 확장을 제공하지만, 확인한 것은 NVIDIA뿐입니다. P010(HDR),
-  VSync, 오디오 전용 모드에서는 보간하지 않습니다. amd64 `.deb`, `.rpm`, Arch
-  패키지에 들어 있고 Raspberry Pi 패키지에는 없습니다.
+  iris(Intel)가 이 확장을 제공하지만, 확인한 것은 NVIDIA뿐입니다. VSync와 오디오
+  전용 모드에서는 보간하지 않습니다. amd64 `.deb`, `.rpm`, Arch 패키지에 들어 있고
+  Raspberry Pi 패키지에는 없습니다.
+- **HDR10.** HDR 출력에서는 화면에 쓰는 PQ RGB를 8비트로 바꿔 RIFE에 넣습니다. 원본은
+  10비트 그대로 보여 주고, 생성 프레임은 현재 프레임과 같은 부분(8비트 기준 한 단계 이내)을
+  원본의 10비트 값으로 되돌리므로, 띠는 움직이는 부분의 그라데이션에만 보일 수 있습니다.
+  SDR 톤매핑으로 볼 때는 톤매핑한 SDR 화면을 그대로 보간합니다.
 - **캡처.** 보간을 켜 두면 재생을 시작할 때 선택한 픽셀 형식 그대로 1920 × 1080으로
   캡처합니다. **보간 중 캡처 프레임레이트**는 **프레임레이트와 같게**(기본값,
   40 fps (강제)와 24~60fps의 직접 고른 프레임레이트는 그대로 쓰고 나머지는 자동),
@@ -282,8 +284,9 @@ Fast를 사용합니다. 캡처한 두 프레임 사이마다 생성 프레임�
 **보간 중 캡처 프레임레이트 → FPS 자동 인식**을 고르면, 캡처한 화면이 얼마나 자주 반복되는지로
 게임 자체의 프레임레이트를 알아냅니다.
 
-1. 재생을 시작하면 비압축 SDR 형식의 1920 × 1080 120Hz로 엽니다(장치에 120Hz 모드가 없으면
-   60Hz). MJPEG와 P010은 쓸 수 없습니다.
+1. 재생을 시작하면 비압축 형식의 1920 × 1080 120Hz로 엽니다(장치에 120Hz 모드가 없으면
+   60Hz). MJPEG는 쓸 수 없습니다. P010(HDR10)은 120Hz 확인 없이 60Hz로 열고, 60Hz
+   모드가 없으면 24~60fps 중 가장 높은 값으로 FPS 자동 인식 없이 보간합니다.
 2. 120Hz에서 연속한 화면을 비교해 30 또는 60fps 패턴이 1.2초 동안 유지되면 60Hz로 다시
    엽니다. 120fps, 40fps 게임과 패턴이 불분명한 경우는 120Hz 그대로 원본을 보여 줍니다.
 3. 60Hz에서는 매 프레임을 직전 화면과 전체 비교합니다(떨어져 있는 한 단계짜리 색 차이 몇
@@ -635,7 +638,10 @@ Alt+Tab, Ctrl+Alt+Delete, Ctrl+Alt+F1~F12 같은 예약 조합은 지정할 수 
   `~/.local/state/llcv/reports/`에 저장되며 최근 로그, `settings.ini`, 버전,
   장치 목록, 현재 오류가 들어 있습니다. 홈 폴더, 녹화 폴더, USB 일련번호는
   가리고 자동으로 전송하지 않습니다. 이슈에 첨부하기 전에 내용을 확인하세요.
-- **영상이 안 나옴.** OBS 등 같은 캡처 장치를 쓰는 앱을 종료하세요.
+- **영상이 안 나옴.** OBS 등 같은 캡처 장치를 쓰는 앱을 종료하세요. 재생 중 영상이
+  1.5초 넘게 들어오지 않으면 **신호 대기 중** 안내가 나오고, 5초가 넘으면 같은 장치를
+  한 번 다시 엽니다(녹화 중에는 다시 열지 않음). 화면이 멈춰 있어도 프레임이 계속
+  들어오면 다시 열지 않습니다.
 - **프레임레이트가 60까지만 보임.** 장치가 높은 프레임레이트를 일부 해상도에서만
   제공합니다. 120 fps는 1920 × 1080(NV12), 120·144 fps는 2560 × 1440에서
   MJPEG로 고르세요. 소스도 그 주사율로 신호를 보내야 하고, VSync 출력은 모니터

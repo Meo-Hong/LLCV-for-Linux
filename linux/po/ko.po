@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-20 21:36+0900\n"
+"POT-Creation-Date: 2026-12-27 14:11+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -438,7 +438,11 @@ msgid ""
 "\n"
 "The selected forced rate may not be supported. Select Auto or a listed rate "
 "under Video → Frame rate, then try again."
-msgstr "\n\n장치가 선택한 강제 FPS를 지원하지 않을 수 있습니다. 영상 → 프레임레이트에서 자동 또는 지원되는 FPS를 선택해 다시 시도하세요."
+msgstr ""
+"\n"
+"\n"
+"장치가 선택한 강제 FPS를 지원하지 않을 수 있습니다. 영상 → 프레임레이트에서 "
+"자동 또는 지원되는 FPS를 선택해 다시 시도하세요."
 
 #: src/app/App.cpp
 #, c-format
@@ -475,6 +479,10 @@ msgstr "Alt 키를 누르면 메뉴가 나타납니다."
 #: src/app/App.cpp
 msgid "LLCV Settings"
 msgstr "LLCV 설정"
+
+#: src/app/App.cpp
+msgid "The capture device stopped sending video and could not be reopened."
+msgstr "캡처 장치에서 영상이 들어오지 않아 다시 열었지만 열지 못했습니다."
 
 #: src/app/App.cpp
 msgid "The capture device could not be reopened at the detected frame rate."
@@ -757,10 +765,6 @@ msgid "the driver keeps VSync on"
 msgstr "드라이버가 VSync를 끄지 않음"
 
 #: src/app/App.cpp
-msgid "SDR only"
-msgstr "SDR만 지원"
-
-#: src/app/App.cpp
 msgid "restart playback (F2, then Start) to capture 1920 × 1080"
 msgstr "1920 × 1080으로 캡처하려면 재생을 다시 시작하세요(F2 → 시작)"
 
@@ -859,7 +863,9 @@ msgid ""
 "Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
 "fps (forced) requests it directly. Capture may not start if the device "
 "rejects it."
-msgstr "영상 → 프레임레이트에서 40fps를 고르세요. 장치 목록에 없으면 40fps (강제)로 직접 요청할 수 있습니다. 장치가 거부하면 캡처를 시작하지 못할 수 있습니다."
+msgstr ""
+"영상 → 프레임레이트에서 40fps를 고르세요. 장치 목록에 없으면 40fps (강제)로 "
+"직접 요청할 수 있습니다. 장치가 거부하면 캡처를 시작하지 못할 수 있습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -891,7 +897,9 @@ msgstr "실제 수신 속도는 Tab 진단 화면의 실제 FPS에서 확인하�
 msgid ""
 "If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
 "requests it directly."
-msgstr "장치 목록에 30fps가 없으면 영상 → 프레임레이트의 30fps (강제)로 직접 요청합니다."
+msgstr ""
+"장치 목록에 30fps가 없으면 영상 → 프레임레이트의 30fps (강제)로 직접 요청합니"
+"다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -942,13 +950,21 @@ msgstr "원본 프레임은 보간하지 않을 때보다 약 반 프레임 늦�
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
-"Starting playback switches the capture to 1920 × 1080 with the selected "
-"pixel format; saved video settings are kept."
+"Needs 1920 × 1080 input at 24-60 fps, SDR or HDR10 (P010), and Immediate "
+"presentation. Starting playback switches the capture to 1920 × 1080 with the "
+"selected pixel format; saved video settings are kept."
 msgstr ""
-"24~60fps의 1920 × 1080 SDR 입력과 저지연 화면 표시 방식이 필요합니다. 재생을 "
-"시작하면 선택한 픽셀 형식 그대로 1920 × 1080으로 캡처하며, 저장한 영상 설정"
-"은 바뀌지 않습니다."
+"24~60fps의 1920 × 1080 입력(SDR 또는 HDR10 P010)과 저지연 화면 표시 방식이 필"
+"요합니다. 재생을 시작하면 선택한 픽셀 형식 그대로 1920 × 1080으로 캡처하며, "
+"저장한 영상 설정은 바뀌지 않습니다."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 originals keep 10 bits. Generated frames are made from 8-bit PQ RGB, "
+"so gradients in moving scenes can show banding."
+msgstr ""
+"HDR10 원본은 10비트로 표시합니다. 생성 프레임은 8비트 PQ RGB로 만들기 때문에 "
+"움직이는 장면의 그라데이션에 띠가 보일 수 있습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1161,7 +1177,9 @@ msgstr "30fps (강제)"
 msgid ""
 "Forced rates ask the device for a rate it did not list. If capture does not "
 "start, select Auto or a listed rate."
-msgstr "‘강제’는 장치 목록에 없는 FPS를 직접 요청합니다. 시작할 수 없으면 자동이나 장치가 지원하는 FPS를 선택하세요."
+msgstr ""
+"‘강제’는 장치 목록에 없는 FPS를 직접 요청합니다. 시작할 수 없으면 자동이나 장"
+"치가 지원하는 FPS를 선택하세요."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1274,13 +1292,35 @@ msgid "Not used in audio-only mode."
 msgstr "오디오 전용 모드에서는 사용하지 않습니다."
 
 #: src/ui/SettingsScreen.cpp
-msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
-msgstr "P010 (HDR)은 보간하지 않습니다. SDR 픽셀 형식을 선택하세요."
-
-#: src/ui/SettingsScreen.cpp
 msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 "화면 표시 방식이 저지연이어야 합니다. VSync에서는 원본 프레임을 표시합니다."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 (P010) captures 1920 × 1080 at 60 Hz without the 120 Hz check: 30 fps "
+"games become 60, 60 fps games become 120 when the GPU is fast enough. "
+"Uncertain games show the original frames."
+msgstr ""
+"HDR10(P010)은 120Hz 확인 없이 1920 × 1080 60Hz로 캡처합니다. 30fps 게임은 60"
+"으로, 60fps 게임은 GPU가 충분히 빠르면 120으로 보간합니다. 판단하기 어려운 경"
+"우는 원본을 보여 줍니다."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 P010 mode at 60 fps. The highest rate from 24 "
+"to 60 fps is interpolated without FPS detection."
+msgstr ""
+"이 장치에는 60fps의 1920 × 1080 P010 모드가 없습니다. 24~60fps 중 가장 높은 "
+"값으로 FPS 자동 인식 없이 보간합니다."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
+"The saved capture settings are used and frames are not interpolated."
+msgstr ""
+"이 장치는 선택한 형식에서 24~60fps의 1920 × 1080 모드를 지원하지 않습니다. 저"
+"장한 캡처 설정을 사용하며 보간하지 않습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1296,25 +1336,17 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
-"format. The saved capture settings are used."
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed "
+"format, not MJPEG. The saved capture settings are used."
 msgstr ""
-"FPS 자동 인식에는 비압축 SDR 형식의 1920 × 1080 60fps 모드가 필요합니다. 저장"
-"한 캡처 설정을 사용합니다."
+"FPS 자동 인식에는 MJPEG가 아닌 비압축 형식의 1920 × 1080 60fps 모드가 필요합"
+"니다. 저장한 캡처 설정을 사용합니다."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
 msgid ""
 "While interpolating: %d × %d · %s · %s fps (saved video settings are kept)"
 msgstr "보간 중: %d × %d · %s · %s fps (저장한 영상 설정은 유지)"
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
-"The saved capture settings are used and frames are not interpolated."
-msgstr ""
-"이 장치는 선택한 형식에서 24~60fps의 1920 × 1080 모드를 지원하지 않습니다. 저"
-"장한 캡처 설정을 사용하며 보간하지 않습니다."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -2523,6 +2555,28 @@ msgstr "드라이버 + 기본값"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "기본값"
+
+#~ msgid "SDR only"
+#~ msgstr "SDR만 지원"
+
+#~ msgid ""
+#~ "Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
+#~ "Starting playback switches the capture to 1920 × 1080 with the selected "
+#~ "pixel format; saved video settings are kept."
+#~ msgstr ""
+#~ "24~60fps의 1920 × 1080 SDR 입력과 저지연 화면 표시 방식이 필요합니다. 재생"
+#~ "을 시작하면 선택한 픽셀 형식 그대로 1920 × 1080으로 캡처하며, 저장한 영상 "
+#~ "설정은 바뀌지 않습니다."
+
+#~ msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
+#~ msgstr "P010 (HDR)은 보간하지 않습니다. SDR 픽셀 형식을 선택하세요."
+
+#~ msgid ""
+#~ "Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+#~ "format. The saved capture settings are used."
+#~ msgstr ""
+#~ "FPS 자동 인식에는 비압축 SDR 형식의 1920 × 1080 60fps 모드가 필요합니다. "
+#~ "저장한 캡처 설정을 사용합니다."
 
 #~ msgid ""
 #~ "\n"

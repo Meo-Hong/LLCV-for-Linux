@@ -66,6 +66,7 @@ constexpr uint64_t kCursorHideMs = 2000;
 constexpr uint64_t kVolumeHudMs = 1500;
 constexpr uint64_t kFadeMs = 300;
 constexpr uint64_t kNoSignalMs = 1500;
+constexpr uint64_t kVideoReopenMs = 5000;
 
 struct ClipboardPng {
     std::vector<uint8_t> data;
@@ -687,6 +688,11 @@ void App::Update() {
             noSignalShown_ = noSignal;
             redrawFrames_ = std::max(redrawFrames_, 1);
         }
+        if (state == capture::CaptureState::Streaming && lastFrameMs != 0 && now > lastFrameMs &&
+            now - lastFrameMs >= kVideoReopenMs && !videoRecoveryUsed_ && !recorder_.Busy()) {
+            videoRecoveryUsed_ = true;
+            ReopenVideoInput(now - lastFrameMs);
+        }
         const bool audioMissing = !noSignalShown_ && audio_.CaptureMissing(now);
         if (audioMissing != captureAudioMissing_) {
             captureAudioMissing_ = audioMissing;
@@ -821,63 +827,66 @@ void App::RenderFrame() {
     renderer_.SetUpscaling(settings_.upscaling, static_cast<float>(settings_.nisSharpnessPercent) / 100.0f,
                            settings_.cmaaPreserve);
     bool originalShown = true;
-    if (screen_ == Screen::Video && hdrActive_) {
-        if (frameCaptureNs) InterpolateFrame(frameReadyUs, autoInput);
-        renderer_.BeginUiLayer(width, height);
-        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        renderer_.EndUiLayer();
-        renderer_.ComposeHdr(width, height, sharp);
-    } else {
-        bool delayOriginal = false;
-        if (screen_ == Screen::Video) {
-            const InterpolatedFrame interpolated =
-                frameCaptureNs ? InterpolateFrame(frameReadyUs, autoInput) : InterpolatedFrame{};
-            if (interpolated.generated) {
-                renderer_.Draw(width, height, sharp, interpolated.generated);
+    bool delayOriginal = false;
+    if (screen_ == Screen::Video) {
+        const InterpolatedFrame interpolated =
+            frameCaptureNs ? InterpolateFrame(frameReadyUs, autoInput) : InterpolatedFrame{};
+        const bool hdr = hdrActive_;
+        if (hdr) {
+            renderer_.BeginUiLayer(width, height);
+            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+            renderer_.EndUiLayer();
+        }
+        const auto drawVideo = [&](GLuint generated) {
+            if (hdr) {
+                renderer_.ComposeHdr(width, height, sharp, generated);
+            } else {
+                renderer_.Draw(width, height, sharp, generated);
                 ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-                const int64_t presentUs = static_cast<int64_t>(platform::MonotonicNs() / 1000);
-                const bool admitted = !interpolated.slotUs ||
-                                      video::AdmitVfg120Midpoint(frameReadyUs, presentUs, true, interpolated.slotUs) ==
-                                          video::Vfg120Admission::Midpoint;
-                if (admitted) {
-                    SDL_GL_SwapWindow(window_);
-                    ++presentedFrames_;
-                    interpolator_.NotePresented();
-                    if (fpsBadgeSampling_) fpsBadgeCadence_.Presented(static_cast<uint64_t>(presentUs), true);
-                    if (interpolated.replacesOriginal) {
-                        autoPacing_.Generated(frameReadyUs, presentUs, interpolated.sourceFps,
-                                              interpolated.captureFps);
-                        originalShown = false;
-                    } else if (interpolated.nativePaced) {
-                        interpolator_.ScheduleOriginalAt(
-                            video::AutoOriginalTargetUs(frameReadyUs, presentUs, interpolated.slotUs));
-                        delayOriginal = true;
-                    } else {
-                        interpolator_.ScheduleOriginal(interpolationFps_);
-                        delayOriginal = true;
-                    }
-                } else {
-                    autoPacing_.Reset();
-                }
             }
-            if (originalShown) {
-                if (interpolated.originalAtUs) {
-                    interpolator_.ScheduleOriginalAt(interpolated.originalAtUs);
+        };
+        if (interpolated.generated) {
+            drawVideo(interpolated.generated);
+            const int64_t presentUs = static_cast<int64_t>(platform::MonotonicNs() / 1000);
+            const bool admitted = !interpolated.slotUs ||
+                                  video::AdmitVfg120Midpoint(frameReadyUs, presentUs, true, interpolated.slotUs) ==
+                                      video::Vfg120Admission::Midpoint;
+            if (admitted) {
+                SDL_GL_SwapWindow(window_);
+                ++presentedFrames_;
+                interpolator_.NotePresented();
+                if (fpsBadgeSampling_) fpsBadgeCadence_.Presented(static_cast<uint64_t>(presentUs), true);
+                if (interpolated.replacesOriginal) {
+                    autoPacing_.Generated(frameReadyUs, presentUs, interpolated.sourceFps,
+                                          interpolated.captureFps);
+                    originalShown = false;
+                } else if (interpolated.nativePaced) {
+                    interpolator_.ScheduleOriginalAt(
+                        video::AutoOriginalTargetUs(frameReadyUs, presentUs, interpolated.slotUs));
+                    delayOriginal = true;
+                } else {
+                    interpolator_.ScheduleOriginal(interpolationFps_);
                     delayOriginal = true;
                 }
-                renderer_.Draw(width, height, sharp);
+            } else {
+                autoPacing_.Reset();
             }
-        } else {
-            const ImVec4 background = ui::ToVec4(ui::CurrentPalette().background);
-            renderer_.Clear(width, height, background.x, background.y, background.z);
         }
         if (originalShown) {
-            ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-            if (delayOriginal) {
-                video::gl.Flush();
-                interpolator_.WaitOriginal();
+            if (interpolated.originalAtUs) {
+                interpolator_.ScheduleOriginalAt(interpolated.originalAtUs);
+                delayOriginal = true;
             }
+            drawVideo(0);
         }
+    } else {
+        const ImVec4 background = ui::ToVec4(ui::CurrentPalette().background);
+        renderer_.Clear(width, height, background.x, background.y, background.z);
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    }
+    if (originalShown && delayOriginal) {
+        video::gl.Flush();
+        interpolator_.WaitOriginal();
     }
     if (originalShown) SDL_GL_SwapWindow(window_);
     lastRenderMs_ = platform::MonotonicMs();
@@ -1362,6 +1371,7 @@ bool App::StartSession(std::string& error) {
         }
         std::string captureError;
         startupRetried_ = false;
+        videoRecoveryUsed_ = false;
         bool started =
             StartCapture(configure(interpolationCapture_ ? interpolationCapture40_ : settings_.capture40Fps), captureError);
         if (!started && autoContent_ && autoFallback_) {
@@ -1678,6 +1688,7 @@ capture::CaptureConfig App::CaptureConfigFor(const std::string& devicePath, bool
 }
 
 bool App::StartCapture(const capture::CaptureConfig& config, std::string& error) {
+    captureConfig_ = config;
     if (capture_.Start(config, mailbox_, [this] { NotifyFrame(); }, error)) return true;
     if (startupRetried_ || !capture_.LastStartRetryable()) return false;
     startupRetried_ = true;
@@ -1687,11 +1698,33 @@ bool App::StartCapture(const capture::CaptureConfig& config, std::string& error)
     return capture_.Start(config, mailbox_, [this] { NotifyFrame(); }, error);
 }
 
+void App::ReopenVideoInput(uint64_t missingMs) {
+    Log("[capture] no video for %llu ms; reopening the same device once", static_cast<unsigned long long>(missingMs));
+    capture::CaptureConfig config = captureConfig_;
+    config.afterSignalLoss = true;
+    capture_.Stop();
+    interpolator_.Reset();
+    ++interpolationIntent_;
+    autoCadence_.Reset();
+    autoPacing_.Reset();
+    newVideoFrame_ = false;
+    std::string error;
+    if (capture_.Start(config, mailbox_, [this] { NotifyFrame(); }, error)) {
+        redrawFrames_ = std::max(redrawFrames_, 1);
+        return;
+    }
+    Log("[capture] reopening after missing video failed: %s", error.c_str());
+    StopSession();
+    errorMessage_ = T("The capture device stopped sending video and could not be reopened.");
+    EnterSettings();
+}
+
 bool App::OpenAutoCapture(const capture::CaptureDevice& device) {
     activeMode_ = ResolveAutoContentMode(device, settings_, autoRate_);
     if (!activeMode_) return false;
     std::string error;
-    if (capture_.Start(CaptureConfigFor(device.id, false), mailbox_, [this] { NotifyFrame(); }, error)) return true;
+    captureConfig_ = CaptureConfigFor(device.id, false);
+    if (capture_.Start(captureConfig_, mailbox_, [this] { NotifyFrame(); }, error)) return true;
     Log("[hdmi-auto] %d fps capture failed: %s", autoRate_, error.c_str());
     return false;
 }
@@ -1701,7 +1734,7 @@ void App::UpdateAutoCapture() {
     const int rate = capture_.RequestedAutoRate(static_cast<int64_t>(platform::MonotonicNs() / 1000));
     if (!rate || rate == autoRate_ || recorder_.Busy()) return;
     const capture::CaptureDevice* device = capture::SelectDevice(captureDevices_, settings_.captureDevice);
-    if (!device) return;
+    if (!device || !ResolveAutoContentMode(*device, settings_, rate)) return;
     Log("[hdmi-auto] reconfigure capture at %d fps", rate);
     capture_.Stop();
     autoFallback_ = autoRate_;
@@ -2453,8 +2486,7 @@ void App::ToggleInterpolation() {
 
 bool App::UsesInterpolationCapture() const {
     return settings_.interpolation && video::FrameInterpolator::Built() && video::FrameInterpolator::ModelsAvailable() &&
-           !settings_.audioOnly && settings_.pixelFormat != settings::PixelFormatChoice::P010 &&
-           settings_.presentationMode == settings::PresentationMode::Immediate;
+           !settings_.audioOnly && settings_.presentationMode == settings::PresentationMode::Immediate;
 }
 
 App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoContentInput& input) {
@@ -2530,7 +2562,7 @@ App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoConten
             autoReason_.clear();
             const int sourceFps = autoPlan_.InputFps();
             const int64_t slotUs = video::VfgAutoMidpointSlotUs(captureFps, sourceFps);
-            result.generated = interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(),
+            result.generated = interpolator_.Submit(renderer_.InterpolationInput(), renderer_.ImageWidth(),
                                                     renderer_.ImageHeight(), sourceFps, arrivalUs,
                                                     interpolationIntent_, slotUs);
             if (result.generated) {
@@ -2558,8 +2590,6 @@ App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoConten
         interpolationIssue_ = T("needs Immediate presentation");
     } else if (!immediateSwap_) {
         interpolationIssue_ = T("the driver keeps VSync on");
-    } else if (!renderer_.InterpolationEligible()) {
-        interpolationIssue_ = T("SDR only");
     } else if (!fullHd || !video::InterpolationRateSupported(interpolationFps_)) {
         interpolationIssue_ = !interpolationCapture_ && UsesInterpolationCapture()
                                   ? T("restart playback (F2, then Start) to capture 1920 × 1080")
@@ -2576,9 +2606,9 @@ App::InterpolatedFrame App::InterpolateFrame(int64_t arrivalUs, const AutoConten
     }
     const int64_t slotUs = nativeContent60 ? video::VfgAutoMidpointSlotUs(captureFps, 60) : 0;
     fpsBadgeSourceFps_ = nativeContent60 ? 60 : captureFps;
-    result.generated = interpolator_.Submit(renderer_.VideoTexture(), renderer_.ImageWidth(), renderer_.ImageHeight(),
-                                            nativeContent60 ? 60.0 : interpolationFps_, arrivalUs,
-                                            interpolationIntent_, slotUs);
+    result.generated = interpolator_.Submit(renderer_.InterpolationInput(), renderer_.ImageWidth(),
+                                            renderer_.ImageHeight(), nativeContent60 ? 60.0 : interpolationFps_,
+                                            arrivalUs, interpolationIntent_, slotUs);
     if (result.generated && nativeContent60) {
         result.nativePaced = true;
         result.slotUs = slotUs;

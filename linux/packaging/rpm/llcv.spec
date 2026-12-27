@@ -18,7 +18,7 @@
 %endif
 
 Name:           llcv
-Version:        2.5.6
+Version:        2.6.0
 Release:        1
 Summary:        Low-latency viewer for USB HDMI capture devices
 
@@ -164,6 +164,14 @@ tools/build-ncnn-static.sh "$PWD/obj-ncnn"
 %{_prefix}/lib/udev/rules.d/70-llcv-elgato-hid.rules
 
 %changelog
+* Sun Dec 27 2026 Meohong <busimh001@gmail.com> - 2.6.0-1
+- Follow the Windows LLCV 2.5.7 and 2.6.0 updates.
+- RIFE interpolates HDR10 (P010); generated HDR frames restore unchanged
+  pixels to 10 bits.
+- Auto-detect FPS for P010 at 60 Hz.
+- Lower RIFE GPU memory: packed RGBA8 endpoints, synthesis in the bridge.
+- Reopen the capture device once after 5 s without video.
+
 * Sun Dec 20 2026 Meohong <busimh001@gmail.com> - 2.5.6-1
 - Follow the Windows LLCV 2.5.3 to 2.5.6 updates.
 - Forced 40 and 30 fps are frame-rate list entries; the More popup is gone.

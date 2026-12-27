@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-20 21:37+0900\n"
+"POT-Creation-Date: 2026-12-27 14:11+0900\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -461,6 +461,10 @@ msgid "LLCV Settings"
 msgstr ""
 
 #: src/app/App.cpp
+msgid "The capture device stopped sending video and could not be reopened."
+msgstr ""
+
+#: src/app/App.cpp
 msgid "The capture device could not be reopened at the detected frame rate."
 msgstr ""
 
@@ -727,10 +731,6 @@ msgid "the driver keeps VSync on"
 msgstr ""
 
 #: src/app/App.cpp
-msgid "SDR only"
-msgstr ""
-
-#: src/app/App.cpp
 msgid "restart playback (F2, then Start) to capture 1920 × 1080"
 msgstr ""
 
@@ -899,9 +899,15 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
-"Starting playback switches the capture to 1920 × 1080 with the selected "
-"pixel format; saved video settings are kept."
+"Needs 1920 × 1080 input at 24-60 fps, SDR or HDR10 (P010), and Immediate "
+"presentation. Starting playback switches the capture to 1920 × 1080 with the "
+"selected pixel format; saved video settings are kept."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 originals keep 10 bits. Generated frames are made from 8-bit PQ RGB, "
+"so gradients in moving scenes can show banding."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1214,11 +1220,26 @@ msgid "Not used in audio-only mode."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
+msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
-msgid "Needs Immediate presentation. With VSync, original frames are shown."
+msgid ""
+"HDR10 (P010) captures 1920 × 1080 at 60 Hz without the 120 Hz check: 30 fps "
+"games become 60, 60 fps games become 120 when the GPU is fast enough. "
+"Uncertain games show the original frames."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 P010 mode at 60 fps. The highest rate from 24 "
+"to 60 fps is interpolated without FPS detection."
+msgstr ""
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
+"The saved capture settings are used and frames are not interpolated."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
@@ -1231,20 +1252,14 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
-"format. The saved capture settings are used."
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed "
+"format, not MJPEG. The saved capture settings are used."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
 msgid ""
 "While interpolating: %d × %d · %s · %s fps (saved video settings are kept)"
-msgstr ""
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
-"The saved capture settings are used and frames are not interpolated."
 msgstr ""
 
 #: src/ui/SettingsScreen.cpp

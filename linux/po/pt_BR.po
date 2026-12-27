@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-20 21:36+0900\n"
+"POT-Creation-Date: 2026-12-27 14:11+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -117,7 +117,8 @@ msgstr "Áudio restaurado."
 
 #: src/app/App.cpp
 msgid "No audio input · check Audio → Capture audio device"
-msgstr "Sem entrada de áudio · verifique Áudio → Dispositivo de áudio de captura"
+msgstr ""
+"Sem entrada de áudio · verifique Áudio → Dispositivo de áudio de captura"
 
 #: src/app/App.cpp
 msgid "LLCV capture playback is active."
@@ -449,7 +450,11 @@ msgid ""
 "\n"
 "The selected forced rate may not be supported. Select Auto or a listed rate "
 "under Video → Frame rate, then try again."
-msgstr "\n\nO dispositivo pode não aceitar a taxa forçada selecionada. Selecione Automático ou uma taxa da lista em Vídeo → Taxa de quadros e tente de novo."
+msgstr ""
+"\n"
+"\n"
+"O dispositivo pode não aceitar a taxa forçada selecionada. Selecione "
+"Automático ou uma taxa da lista em Vídeo → Taxa de quadros e tente de novo."
 
 #: src/app/App.cpp
 #, c-format
@@ -488,6 +493,11 @@ msgstr "Pressione Alt para mostrar o menu."
 #: src/app/App.cpp
 msgid "LLCV Settings"
 msgstr "Configurações do LLCV"
+
+#: src/app/App.cpp
+msgid "The capture device stopped sending video and could not be reopened."
+msgstr ""
+"O dispositivo de captura parou de enviar vídeo e não pôde ser reaberto."
 
 #: src/app/App.cpp
 msgid "The capture device could not be reopened at the detected frame rate."
@@ -778,10 +788,6 @@ msgid "the driver keeps VSync on"
 msgstr "o driver mantém o VSync ativado"
 
 #: src/app/App.cpp
-msgid "SDR only"
-msgstr "somente SDR"
-
-#: src/app/App.cpp
 msgid "restart playback (F2, then Start) to capture 1920 × 1080"
 msgstr ""
 "reinicie a reprodução (F2 e depois Iniciar) para capturar em 1920 × 1080"
@@ -882,7 +888,10 @@ msgid ""
 "Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
 "fps (forced) requests it directly. Capture may not start if the device "
 "rejects it."
-msgstr "Selecione 40 fps em Vídeo → Taxa de quadros. Se o dispositivo não a listar, 40 fps (forçado) a solicita diretamente. A captura pode não iniciar se o dispositivo a recusar."
+msgstr ""
+"Selecione 40 fps em Vídeo → Taxa de quadros. Se o dispositivo não a listar, "
+"40 fps (forçado) a solicita diretamente. A captura pode não iniciar se o "
+"dispositivo a recusar."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -915,7 +924,9 @@ msgstr ""
 msgid ""
 "If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
 "requests it directly."
-msgstr "Se o dispositivo não listar 30 fps, 30 fps (forçado) em Vídeo → Taxa de quadros a solicita diretamente."
+msgstr ""
+"Se o dispositivo não listar 30 fps, 30 fps (forçado) em Vídeo → Taxa de "
+"quadros a solicita diretamente."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -972,13 +983,23 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
-"Starting playback switches the capture to 1920 × 1080 with the selected "
-"pixel format; saved video settings are kept."
+"Needs 1920 × 1080 input at 24-60 fps, SDR or HDR10 (P010), and Immediate "
+"presentation. Starting playback switches the capture to 1920 × 1080 with the "
+"selected pixel format; saved video settings are kept."
 msgstr ""
-"Requer entrada SDR de 1920 × 1080 a 24-60 fps e o modo de apresentação "
-"“Imediato”. Ao iniciar a reprodução, a captura muda para 1920 × 1080 com o "
-"formato de pixel selecionado; as configurações de vídeo salvas são mantidas."
+"Requer entrada de 1920 × 1080 a 24-60 fps, SDR ou HDR10 (P010), e o modo de "
+"apresentação “Imediato”. Ao iniciar a reprodução, a captura muda para 1920 × "
+"1080 com o formato de pixel selecionado; as configurações de vídeo salvas "
+"são mantidas."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 originals keep 10 bits. Generated frames are made from 8-bit PQ RGB, "
+"so gradients in moving scenes can show banding."
+msgstr ""
+"Os originais HDR10 mantêm 10 bits. Os quadros gerados são feitos a partir de "
+"RGB PQ de 8 bits, então podem aparecer faixas nos degradês de cenas em "
+"movimento."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1200,7 +1221,9 @@ msgstr "30 fps (forçado)"
 msgid ""
 "Forced rates ask the device for a rate it did not list. If capture does not "
 "start, select Auto or a listed rate."
-msgstr "Taxas forçadas pedem ao dispositivo uma taxa que ele não lista. Se a captura não iniciar, selecione Automático ou uma taxa da lista."
+msgstr ""
+"Taxas forçadas pedem ao dispositivo uma taxa que ele não lista. Se a captura "
+"não iniciar, selecione Automático ou uma taxa da lista."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1316,14 +1339,37 @@ msgid "Not used in audio-only mode."
 msgstr "Não é usada no modo somente áudio."
 
 #: src/ui/SettingsScreen.cpp
-msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
-msgstr "P010 (HDR) não é interpolado. Selecione um formato de pixel SDR."
-
-#: src/ui/SettingsScreen.cpp
 msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 "Requer o modo de apresentação “Imediato”. Com VSync, os quadros originais "
 "são exibidos."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 (P010) captures 1920 × 1080 at 60 Hz without the 120 Hz check: 30 fps "
+"games become 60, 60 fps games become 120 when the GPU is fast enough. "
+"Uncertain games show the original frames."
+msgstr ""
+"HDR10 (P010) captura 1920 × 1080 a 60 Hz sem a verificação a 120 Hz: jogos "
+"de 30 fps viram 60 e jogos de 60 fps viram 120 se a GPU for rápida o "
+"bastante. Casos incertos exibem os quadros originais."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 P010 mode at 60 fps. The highest rate from 24 "
+"to 60 fps is interpolated without FPS detection."
+msgstr ""
+"Este dispositivo não tem um modo P010 de 1920 × 1080 a 60 fps. A taxa mais "
+"alta entre 24 e 60 fps é interpolada sem detectar os FPS automaticamente."
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
+"The saved capture settings are used and frames are not interpolated."
+msgstr ""
+"Este dispositivo não tem um modo de 1920 × 1080 a 24-60 fps no formato "
+"selecionado. As configurações de captura salvas são usadas e os quadros não "
+"são interpolados."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1340,11 +1386,12 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
-"format. The saved capture settings are used."
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed "
+"format, not MJPEG. The saved capture settings are used."
 msgstr ""
-"A detecção automática de FPS requer um modo de 1920 × 1080 a 60 fps em um "
-"formato SDR sem compressão. As configurações de captura salvas são usadas."
+"“Detectar FPS automaticamente” requer um modo de 1920 × 1080 a 60 fps em um "
+"formato sem compressão, não MJPEG. As configurações de captura salvas são "
+"usadas."
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
@@ -1353,15 +1400,6 @@ msgid ""
 msgstr ""
 "Durante a interpolação: %d × %d · %s · %s fps (as configurações de vídeo "
 "salvas são mantidas)"
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
-"The saved capture settings are used and frames are not interpolated."
-msgstr ""
-"Este dispositivo não tem um modo de 1920 × 1080 a 24-60 fps no formato "
-"selecionado. As configurações de captura salvas são usadas e os quadros não "
-"são interpolados."
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -2611,6 +2649,29 @@ msgstr "driver + padrão"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "padrão"
+
+#~ msgid "SDR only"
+#~ msgstr "somente SDR"
+
+#~ msgid ""
+#~ "Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
+#~ "Starting playback switches the capture to 1920 × 1080 with the selected "
+#~ "pixel format; saved video settings are kept."
+#~ msgstr ""
+#~ "Requer entrada SDR de 1920 × 1080 a 24-60 fps e o modo de apresentação "
+#~ "“Imediato”. Ao iniciar a reprodução, a captura muda para 1920 × 1080 com "
+#~ "o formato de pixel selecionado; as configurações de vídeo salvas são "
+#~ "mantidas."
+
+#~ msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
+#~ msgstr "P010 (HDR) não é interpolado. Selecione um formato de pixel SDR."
+
+#~ msgid ""
+#~ "Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+#~ "format. The saved capture settings are used."
+#~ msgstr ""
+#~ "A detecção automática de FPS requer um modo de 1920 × 1080 a 60 fps em um "
+#~ "formato SDR sem compressão. As configurações de captura salvas são usadas."
 
 #~ msgid ""
 #~ "\n"

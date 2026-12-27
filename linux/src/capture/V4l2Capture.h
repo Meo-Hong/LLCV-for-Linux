@@ -34,6 +34,7 @@ struct CaptureConfig {
     video::HdrInput hdrInput = video::HdrInput::Auto;
     bool autoContent = false;
     int rejectedRate = 0;
+    bool afterSignalLoss = false;
 };
 
 enum class CaptureState { Stopped, Streaming, Reconnecting };

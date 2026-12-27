@@ -44,16 +44,15 @@ public:
     void Draw(int targetWidth, int targetHeight, bool sharp, GLuint generated = 0);
     void BeginUiLayer(int targetWidth, int targetHeight);
     void EndUiLayer();
-    void ComposeHdr(int targetWidth, int targetHeight, bool sharp);
+    void ComposeHdr(int targetWidth, int targetHeight, bool sharp, GLuint generated = 0);
     void Clear(int targetWidth, int targetHeight, float red, float green, float blue);
     void Reset();
     bool ReadImage(std::vector<uint8_t>& rgba, int& width, int& height);
 
     bool HasImage() const { return hasImage_; }
     GLuint VideoTexture() const { return video_.texture; }
-    bool InterpolationEligible() const {
-        return hasImage_ && output_ == OutputMode::Sdr && !SourceIsPq() && sourceProgram_ != kP010;
-    }
+    GLuint InterpolationInput();
+    bool InterpolationEligible() const { return hasImage_; }
     bool SupportsSixteenBitTextures() const { return sixteenBitTextures_; }
     bool SourceIsPq() const { return hasImage_ && sourceColor_.transfer == Transfer::Pq && sourceProgram_ != kRgb; }
     OutputMode Output() const { return output_; }
@@ -65,7 +64,7 @@ public:
     std::string UpscalingIssue() const { return upscaler_.Failed() ? upscaler_.Error() : upscaleIssue_; }
 
 private:
-    enum ProgramIndex { kNv12, kP010, kYuyv, kUyvy, kYuv3, kRgb, kDisplay, kCompose, kProgramCount };
+    enum ProgramIndex { kNv12, kP010, kYuyv, kUyvy, kYuv3, kRgb, kDisplay, kCompose, kCopy, kRestore, kProgramCount };
 
     struct Program {
         GLuint id = 0;
@@ -108,6 +107,7 @@ private:
     void SetFilter(GLuint texture, bool sharp);
     PixelRect FitRect(int targetWidth, int targetHeight) const;
     GLuint UpscaledTexture(const PixelRect& rect, GLuint source, uint64_t generation);
+    GLuint RestoreHdrMidpoint(GLuint generated);
     void DrawQuad(const Program& program, float x0, float y0, float x1, float y1, bool flip);
 
     std::array<Program, kProgramCount> programs_{};
@@ -116,6 +116,8 @@ private:
     Target video_;
     Target snapshot_;
     Target ui_;
+    Target rifeInput_;
+    Target rifeOutput_;
     bool gles_ = false;
     bool sixteenBitTextures_ = true;
     bool sourceBgr_ = false;

@@ -5,7 +5,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: LLCV\n"
 "Report-Msgid-Bugs-To: https://github.com/Meo-Hong/LLCV-for-Linux/issues\n"
-"POT-Creation-Date: 2026-12-20 21:36+0900\n"
+"POT-Creation-Date: 2026-12-27 14:11+0900\n"
 "PO-Revision-Date: 2026-10-19 21:00+0900\n"
 "Last-Translator: Meo-hong\n"
 "Language-Team: none\n"
@@ -114,7 +114,9 @@ msgstr "オーディオが復旧しました。"
 
 #: src/app/App.cpp
 msgid "No audio input · check Audio → Capture audio device"
-msgstr "オーディオ入力なし · オーディオ → キャプチャオーディオデバイスを確認してください"
+msgstr ""
+"オーディオ入力なし · オーディオ → キャプチャオーディオデバイスを確認してくだ"
+"さい"
 
 #: src/app/App.cpp
 msgid "LLCV capture playback is active."
@@ -443,7 +445,11 @@ msgid ""
 "\n"
 "The selected forced rate may not be supported. Select Auto or a listed rate "
 "under Video → Frame rate, then try again."
-msgstr "\n\n選択した強制FPSにデバイスが対応していない可能性があります。映像 → フレームレートで自動または対応FPSを選択して、もう一度試してください。"
+msgstr ""
+"\n"
+"\n"
+"選択した強制FPSにデバイスが対応していない可能性があります。映像 → フレーム"
+"レートで自動または対応FPSを選択して、もう一度試してください。"
 
 #: src/app/App.cpp
 #, c-format
@@ -479,6 +485,11 @@ msgstr "Altキーを押すとメニューが表示されます。"
 #: src/app/App.cpp
 msgid "LLCV Settings"
 msgstr "LLCVの設定"
+
+#: src/app/App.cpp
+msgid "The capture device stopped sending video and could not be reopened."
+msgstr ""
+"キャプチャデバイスから映像が届かないため開き直しましたが、開けませんでした。"
 
 #: src/app/App.cpp
 msgid "The capture device could not be reopened at the detected frame rate."
@@ -765,10 +776,6 @@ msgid "the driver keeps VSync on"
 msgstr "ドライバーがVSyncをオフにしません"
 
 #: src/app/App.cpp
-msgid "SDR only"
-msgstr "SDRのみ対応"
-
-#: src/app/App.cpp
 msgid "restart playback (F2, then Start) to capture 1920 × 1080"
 msgstr "1920 × 1080でキャプチャするには再生を開始し直してください（F2 → 開始）"
 
@@ -868,7 +875,10 @@ msgid ""
 "Select 40 fps under Video → Frame rate. If the device does not list it, 40 "
 "fps (forced) requests it directly. Capture may not start if the device "
 "rejects it."
-msgstr "映像 → フレームレートで40fpsを選択します。デバイスの一覧にない場合は40fps（強制）で直接要求できます。デバイスが拒否するとキャプチャを開始できないことがあります。"
+msgstr ""
+"映像 → フレームレートで40fpsを選択します。デバイスの一覧にない場合は40fps（強"
+"制）で直接要求できます。デバイスが拒否するとキャプチャを開始できないことがあ"
+"ります。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -900,7 +910,9 @@ msgstr "実際の受信レートは、Tab診断画面の「実測FPS」で確認
 msgid ""
 "If the device does not list 30 fps, 30 fps (forced) under Video → Frame rate "
 "requests it directly."
-msgstr "デバイスの一覧に30fpsがない場合、映像 → フレームレートの30fps（強制）で直接要求します。"
+msgstr ""
+"デバイスの一覧に30fpsがない場合、映像 → フレームレートの30fps（強制）で直接要"
+"求します。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -956,13 +968,21 @@ msgstr "元のフレームは、補間なしの場合より約半フレーム遅
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
-"Starting playback switches the capture to 1920 × 1080 with the selected "
-"pixel format; saved video settings are kept."
+"Needs 1920 × 1080 input at 24-60 fps, SDR or HDR10 (P010), and Immediate "
+"presentation. Starting playback switches the capture to 1920 × 1080 with the "
+"selected pixel format; saved video settings are kept."
 msgstr ""
-"24～60fpsの1920 × 1080 SDR入力と、低遅延の画面表示方式が必要です。再生を始め"
-"ると、選択したピクセル形式のまま1920 × 1080でキャプチャします。保存した映像設"
-"定は変わりません。"
+"24～60fpsの1920 × 1080入力（SDRまたはHDR10 P010）と、低遅延の画面表示方式が必"
+"要です。再生を始めると、選択したピクセル形式のまま1920 × 1080でキャプチャしま"
+"す。保存した映像設定は変わりません。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 originals keep 10 bits. Generated frames are made from 8-bit PQ RGB, "
+"so gradients in moving scenes can show banding."
+msgstr ""
+"HDR10の元のフレームは10ビットで表示します。生成フレームは8ビットのPQ RGBで作"
+"るため、動きのある場面のグラデーションに帯が見えることがあります。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1181,7 +1201,9 @@ msgstr "30fps（強制）"
 msgid ""
 "Forced rates ask the device for a rate it did not list. If capture does not "
 "start, select Auto or a listed rate."
-msgstr "「強制」はデバイスの一覧にないFPSを直接要求します。キャプチャを開始できない場合は、自動または一覧にあるFPSを選択してください。"
+msgstr ""
+"「強制」はデバイスの一覧にないFPSを直接要求します。キャプチャを開始できない場"
+"合は、自動または一覧にあるFPSを選択してください。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1296,13 +1318,35 @@ msgid "Not used in audio-only mode."
 msgstr "オーディオ専用モードでは使用しません。"
 
 #: src/ui/SettingsScreen.cpp
-msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
-msgstr "P010（HDR）は補間しません。SDRのピクセル形式を選択してください。"
-
-#: src/ui/SettingsScreen.cpp
 msgid "Needs Immediate presentation. With VSync, original frames are shown."
 msgstr ""
 "画面表示方式を低遅延にする必要があります。VSyncでは元のフレームを表示します。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"HDR10 (P010) captures 1920 × 1080 at 60 Hz without the 120 Hz check: 30 fps "
+"games become 60, 60 fps games become 120 when the GPU is fast enough. "
+"Uncertain games show the original frames."
+msgstr ""
+"HDR10（P010）は120Hzの確認をせずに1920 × 1080の60Hzでキャプチャします。30fps"
+"のゲームは60に、60fpsのゲームはGPUが十分に速ければ120に補間します。判断できな"
+"い場合は元のフレームを表示します。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 P010 mode at 60 fps. The highest rate from 24 "
+"to 60 fps is interpolated without FPS detection."
+msgstr ""
+"このデバイスには60fpsの1920 × 1080 P010モードがありません。24～60fpsのうち最"
+"も高い値で、FPS自動検出なしで補間します。"
+
+#: src/ui/SettingsScreen.cpp
+msgid ""
+"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
+"The saved capture settings are used and frames are not interpolated."
+msgstr ""
+"このデバイスは、選択した形式で24～60fpsの1920 × 1080モードに対応していませ"
+"ん。保存したキャプチャ設定を使い、補間は行いません。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -1318,25 +1362,17 @@ msgstr ""
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
-"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
-"format. The saved capture settings are used."
+"Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed "
+"format, not MJPEG. The saved capture settings are used."
 msgstr ""
-"FPS自動検出には、非圧縮SDR形式の1920 × 1080 60fpsモードが必要です。保存した"
-"キャプチャ設定を使います。"
+"FPS自動検出には、MJPEG以外の非圧縮形式で1920 × 1080・60fpsのモードが必要で"
+"す。保存したキャプチャ設定を使います。"
 
 #: src/ui/SettingsScreen.cpp
 #, c-format
 msgid ""
 "While interpolating: %d × %d · %s · %s fps (saved video settings are kept)"
 msgstr "補間中：%d × %d · %s · %s fps（保存した映像設定は変わりません）"
-
-#: src/ui/SettingsScreen.cpp
-msgid ""
-"This device has no 1920 × 1080 mode at 24-60 fps for the selected format. "
-"The saved capture settings are used and frames are not interpolated."
-msgstr ""
-"このデバイスは、選択した形式で24～60fpsの1920 × 1080モードに対応していませ"
-"ん。保存したキャプチャ設定を使い、補間は行いません。"
 
 #: src/ui/SettingsScreen.cpp
 msgid ""
@@ -2565,6 +2601,28 @@ msgstr "ドライバー + 既定値"
 #: src/video/VideoColor.cpp
 msgid "default"
 msgstr "既定値"
+
+#~ msgid "SDR only"
+#~ msgstr "SDRのみ対応"
+
+#~ msgid ""
+#~ "Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. "
+#~ "Starting playback switches the capture to 1920 × 1080 with the selected "
+#~ "pixel format; saved video settings are kept."
+#~ msgstr ""
+#~ "24～60fpsの1920 × 1080 SDR入力と、低遅延の画面表示方式が必要です。再生を始"
+#~ "めると、選択したピクセル形式のまま1920 × 1080でキャプチャします。保存した"
+#~ "映像設定は変わりません。"
+
+#~ msgid "P010 (HDR) is not interpolated. Choose an SDR pixel format."
+#~ msgstr "P010（HDR）は補間しません。SDRのピクセル形式を選択してください。"
+
+#~ msgid ""
+#~ "Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR "
+#~ "format. The saved capture settings are used."
+#~ msgstr ""
+#~ "FPS自動検出には、非圧縮SDR形式の1920 × 1080 60fpsモードが必要です。保存し"
+#~ "たキャプチャ設定を使います。"
 
 #~ msgid ""
 #~ "\n"

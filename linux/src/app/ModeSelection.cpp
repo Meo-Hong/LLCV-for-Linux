@@ -94,7 +94,9 @@ int RequestedCaptureFps(const settings::AppSettings& settings) {
 }
 
 int InterpolationFrameRateMilli(const settings::AppSettings& settings) {
-    if (settings.rifeFrameRateMilli == settings::kAutoContentFrameRate) return 60000;
+    if (settings.rifeFrameRateMilli == settings::kAutoContentFrameRate) {
+        return settings.pixelFormat == settings::PixelFormatChoice::P010 ? 0 : 60000;
+    }
     const auto supported = [](int milli) { return milli >= 23500 && milli <= 60500; };
     if (settings.rifeFrameRateMilli == 0 || supported(settings.rifeFrameRateMilli)) return settings.rifeFrameRateMilli;
     if (settings.capture40Fps) return 40000;
@@ -143,7 +145,7 @@ std::optional<capture::ResolvedMode> ResolveAutoContentMode(const capture::Captu
         formats = {capture::PixelFormat::Nv12, capture::PixelFormat::Yuyv, capture::PixelFormat::Uyvy};
     }
     for (const capture::PixelFormat format : formats) {
-        if (format == capture::PixelFormat::Mjpeg || format == capture::PixelFormat::P010) continue;
+        if (format == capture::PixelFormat::Mjpeg || (format == capture::PixelFormat::P010 && rate == 120)) continue;
         request.format = format;
         for (const int milli : {rate * 1000, rate * 1000000 / 1001}) {
             request.fpsMilli = milli;

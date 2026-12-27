@@ -3,7 +3,7 @@
 > [한국어](README.ko.md)
 
 LLCV shows video and audio from USB (UVC/V4L2) HDMI capture devices with low
-latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.5.6 viewer
+latency. This is a Linux rewrite, by Meo-hong, of the Windows LLCV 2.6.0 viewer
 by [seria-aa](https://github.com/seria-aa/LowLatencyCaptureViewer). The
 reference device is the AVerMedia Live Gamer ULTRA S GC553Pro. The reference
 desktop is Ubuntu 26.04 (GNOME, Wayland).
@@ -16,27 +16,24 @@ desktop is Ubuntu 26.04 (GNOME, Wayland).
 > [this repository's issues](https://github.com/Meo-Hong/LLCV-for-Linux/issues),
 > not in the original repository.
 
-## What's new in 2.5.6
+## What's new in 2.6.0
 
-- **Forced rates in the list**: when the device does not list 40 or 30 fps,
-  **Video → Capture → Frame rate** offers **40 fps (forced)** and
-  **30 fps (forced)** directly. The **More** button is gone. See
-  [Forced frame rates](#forced-frame-rates).
-- **Notice when no audio arrives**: while video plays but the capture audio
-  device sends no data, a notice appears and Tab shows it too.
-- **Capture start retry**: a temporary error while opening the device (busy,
-  I/O error, timeout and similar) reopens the same device once.
-- **Auto format compares up to 60 fps**: with Auto pixel format and Auto frame
-  rate, LLCV picks the faster uncompressed format up to 60 fps. When MJPEG
-  allows a higher rate, the settings say so.
-- **Auto-detect FPS**: a still picture shows the original frames, and
-  interpolation resumes sooner when the picture moves again at the same 30 or
-  60 fps as before.
-- **Fixes**: the FPS counter no longer keeps an old value such as `30 → 120`
-  after returning from a 60 fps screen to a 30 fps game, and F5 in
-  fullscreen returns to a capture-sized window with one press.
+- **HDR10 (P010) frame interpolation**: RIFE now interpolates P010 video. With
+  HDR output the originals stay 10-bit, and generated frames are made from
+  8-bit PQ RGB, with the unchanged parts restored to the original's 10-bit
+  values. See [Frame interpolation](#frame-interpolation).
+- **Auto-detect FPS for HDR10**: P010 is captured at 60 Hz without the 120 Hz
+  check and interpolated 30 → 60 or 60 → 120 fps. See
+  [Auto-detect FPS](#auto-detect-fps).
+- **Less RIFE GPU memory**: the previous and current frames are kept as RGBA8
+  and the final synthesis runs directly in the Vulkan bridge.
+- **Reopen a silent capture device**: when no video arrives for more than
+  5 seconds during playback, the same device is reopened once. Not while
+  recording.
 
-Full list: [release notes](release-notes/v2.5.6.md). 2.5.2 added
+Full list: [release notes](release-notes/v2.6.0.md). 2.5.6 added
+[forced frame rates](#forced-frame-rates) in the list, a notice when no audio
+arrives and a capture start retry ([2.5.6 notes](release-notes/v2.5.6.md)). 2.5.2 added
 [Auto-detect FPS](#auto-detect-fps) for RIFE frame interpolation and the
 source → shown FPS counter ([2.5.2 notes](release-notes/v2.5.2.md)). 2.5.1 added the
 [FPS counter](#fps-counter) (F), picture changes in Tab and steadier
@@ -87,11 +84,11 @@ Download the file for your system from
 
 | File | Install on | Command |
 | --- | --- | --- |
-| `llcv_2.5.6_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.5.6_amd64.deb` |
-| `llcv_2.5.6_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.5.6_arm64.deb` |
-| `llcv_2.5.6_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.5.6_raspberrypi-32bit_armhf.deb` |
-| `llcv-2.5.6-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.5.6-1.x86_64.rpm` |
-| `llcv-2.5.6-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.5.6-1-x86_64.pkg.tar.zst` |
+| `llcv_2.6.0_amd64.deb` | Ubuntu 22.04 to 26.04, Debian 12 and 13, Linux Mint, Pop!_OS, Zorin OS, elementary OS, LMDE, Kali | `sudo apt install ./llcv_2.6.0_amd64.deb` |
+| `llcv_2.6.0_arm64.deb` | Raspberry Pi OS 64-bit, Debian 12 and 13 (arm64) | `sudo apt install ./llcv_2.6.0_arm64.deb` |
+| `llcv_2.6.0_raspberrypi-32bit_armhf.deb` | Raspberry Pi OS 32-bit (trixie) | `sudo apt install ./llcv_2.6.0_raspberrypi-32bit_armhf.deb` |
+| `llcv-2.6.0-1.x86_64.rpm` | Fedora, Nobara, RHEL, Rocky Linux, AlmaLinux 9 and 10 | `sudo dnf install ./llcv-2.6.0-1.x86_64.rpm` |
+| `llcv-2.6.0-1-x86_64.pkg.tar.zst` | Arch Linux, Manjaro, EndeavourOS | `sudo pacman -U ./llcv-2.6.0-1-x86_64.pkg.tar.zst` |
 
 - Installing a `.deb` also registers the LLCV APT repository, so later
   versions arrive through `apt upgrade` or Software Updater. For `.rpm` and
@@ -265,13 +262,19 @@ between every two captured frames, so motion looks smoother. The game does not
 run faster and input response does not improve: each original frame is shown
 about half a frame later than without interpolation.
 
-- **Requirements.** 1920 × 1080 SDR input at 24 to 60 fps, Immediate
-  presentation, and an OpenGL driver with `GL_EXT_memory_object_fd` and
-  `GL_EXT_semaphore_fd` on the same GPU as a Vulkan driver. The NVIDIA driver
-  and Mesa's radeonsi (AMD) and iris (Intel) drivers list them; only NVIDIA
-  has been tested. P010 (HDR), VSync and the audio-only mode are not
-  interpolated. The amd64 `.deb`, the `.rpm` and the Arch package include it;
-  the Raspberry Pi packages do not.
+- **Requirements.** 1920 × 1080 input at 24 to 60 fps (SDR or HDR10 P010),
+  Immediate presentation, and an OpenGL driver with `GL_EXT_memory_object_fd`
+  and `GL_EXT_semaphore_fd` on the same GPU as a Vulkan driver. The NVIDIA
+  driver and Mesa's radeonsi (AMD) and iris (Intel) drivers list them; only
+  NVIDIA has been tested. VSync and the audio-only mode are not interpolated.
+  The amd64 `.deb`, the `.rpm` and the Arch package include it; the Raspberry
+  Pi packages do not.
+- **HDR10.** With HDR output, the PQ RGB picture that goes to the display is
+  converted to 8 bits for RIFE. Originals stay 10-bit. In a generated frame,
+  every part that matches the current frame (within one 8-bit step) is
+  restored to the original's 10-bit value, so banding can only show in
+  gradients that move. With SDR tone mapping, the tone-mapped SDR picture is
+  interpolated as is.
 - **Capture.** While interpolation is on, playback opens the capture at
   1920 × 1080 with the selected pixel format. **Capture rate while
   interpolating** offers **Same as Frame rate** (the default; 40 fps (forced)
@@ -312,7 +315,9 @@ With **Capture rate while interpolating → Auto-detect FPS**, LLCV works out th
 game's own frame rate from how often the captured picture repeats:
 
 1. Playback opens 1920 × 1080 at 120 Hz (60 Hz if the device has no 120 Hz
-   mode) in an uncompressed SDR format; MJPEG and P010 cannot be used.
+   mode) in an uncompressed format; MJPEG cannot be used. P010 (HDR10) opens at
+   60 Hz without the 120 Hz check; without a 60 Hz mode, the highest rate from
+   24 to 60 fps is interpolated without FPS detection.
 2. At 120 Hz it compares consecutive pictures. When a 30 or 60 fps pattern has
    held for 1.2 seconds, the capture is reopened at 60 Hz. 120 fps games, 40
    fps games and unclear patterns stay at 120 Hz and play their original frames.
@@ -701,7 +706,10 @@ and settings show the assigned keys.
   The home folder, the recording folder and USB serial numbers are masked, and
   nothing is uploaded. Read it before attaching it to an issue.
 - **No picture.** Close OBS and any other application that uses the capture
-  device.
+  device. When no video arrives for 1.5 seconds during playback, **Waiting for
+  signal** appears; after 5 seconds the same device is reopened once (never
+  while recording). A frozen picture whose frames still arrive is not
+  reopened.
 - **Only 60 fps in the list.** The device offers higher rates only at some
   resolutions. Choose 1920 × 1080 for 120 fps (NV12), or 2560 × 1440 with
   MJPEG for 120 or 144 fps. The source must send a matching signal, and VSync

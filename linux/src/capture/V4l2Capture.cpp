@@ -331,7 +331,7 @@ bool V4l2Capture::OpenDevice(std::string& error) {
     detectedAutoRate_.store(0, std::memory_order_relaxed);
     pendingAutoRate_.store(0, std::memory_order_release);
     if (config_.autoContent && video::VfgAutoCaptureRate(connectedRate_)) {
-        probe_.emplace(connectedRate_, config_.rejectedRate);
+        probe_.emplace(connectedRate_, config_.rejectedRate, config_.afterSignalLoss);
     } else {
         probe_.reset();
     }
@@ -497,8 +497,12 @@ void V4l2Capture::MatchRawFrame(uint32_t index, uint32_t bytesUsed, VideoFrame& 
         rowBytes *= 4;
         layout = Layout::Bgrx;
         break;
-    case PixelFormat::Mjpeg:
-    case PixelFormat::P010: return;
+    case PixelFormat::P010:
+        rowBytes *= 2;
+        rows += rows / 2;
+        layout = Layout::P010;
+        break;
+    case PixelFormat::Mjpeg: return;
     }
     bool same = false;
     if (!frameMatch_.Observe(static_cast<const uint8_t*>(buffers_[index].data), bytesUsed, bytesPerLine_, rowBytes,

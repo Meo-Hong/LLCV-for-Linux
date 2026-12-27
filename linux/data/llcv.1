@@ -1,4 +1,4 @@
-.TH LLCV 1 "2026-12-20" "LLCV 2.5.6" "User Commands"
+.TH LLCV 1 "2026-12-27" "LLCV 2.6.0" "User Commands"
 .SH NAME
 llcv \- low-latency viewer for USB HDMI capture devices
 .SH SYNOPSIS
@@ -88,8 +88,8 @@ up to 2x per axis, for display only, and needs OpenGL compute shaders.
 .TP
 .B F7
 Turn RIFE frame interpolation on or off, after it is enabled under Settings,
-Video. A generated frame is shown between every two captured 1920x1080 SDR
-frames at 24 to 60 fps. It needs Immediate presentation and a Vulkan GPU that
+Video. A generated frame is shown between every two captured 1920x1080 SDR or
+HDR10 (P010) frames at 24 to 60 fps. It needs Immediate presentation and a Vulkan GPU that
 shares textures with OpenGL (GL_EXT_memory_object_fd), and is included in the
 x86_64 builds only.
 .TP

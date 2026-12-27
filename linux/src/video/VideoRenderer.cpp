@@ -168,6 +168,28 @@ void main() {
 }
 )";
 
+constexpr const char* kCopyShader = R"(
+out vec4 fragColor;
+uniform sampler2D uPlane0;
+void main() {
+    fragColor = vec4(texelFetch(uPlane0, ivec2(gl_FragCoord.xy), 0).rgb, 1.0);
+}
+)";
+
+constexpr const char* kRestoreShader = R"(
+out vec4 fragColor;
+uniform sampler2D uPlane0;
+uniform sampler2D uPlane1;
+uniform sampler2D uPlane2;
+void main() {
+    ivec2 p = ivec2(gl_FragCoord.xy);
+    vec3 midpoint = texelFetch(uPlane0, p, 0).rgb;
+    vec3 delta = abs(midpoint - texelFetch(uPlane1, p, 0).rgb);
+    float motion = smoothstep(1.0, 4.0, 255.0 * max(delta.r, max(delta.g, delta.b)));
+    fragColor = vec4(mix(texelFetch(uPlane2, p, 0).rgb, midpoint, motion), 1.0);
+}
+)";
+
 constexpr const char* kComposeDeclarations = R"(
 in vec2 vUv;
 out vec4 fragColor;
@@ -267,7 +289,8 @@ bool VideoRenderer::Initialize(std::string& error, bool gles) {
         !BuildProgram(kUyvy, ConversionShader(kUyvyBody), error) ||
         !BuildProgram(kYuv3, ConversionShader(kYuv3Body), error) ||
         !BuildProgram(kRgb, ConversionShader(kRgbBody), error) ||
-        !BuildProgram(kDisplay, kDisplayShader, error) || !BuildProgram(kCompose, ComposeShader(), error)) {
+        !BuildProgram(kDisplay, kDisplayShader, error) || !BuildProgram(kCompose, ComposeShader(), error) ||
+        !BuildProgram(kCopy, kCopyShader, error) || !BuildProgram(kRestore, kRestoreShader, error)) {
         return false;
     }
     gl.GenVertexArrays(1, &vertexArray_);
@@ -291,7 +314,7 @@ void VideoRenderer::Shutdown() {
         if (plane.id) gl.DeleteTextures(1, &plane.id);
         plane = {};
     }
-    for (Target* target : {&video_, &snapshot_, &ui_}) {
+    for (Target* target : {&video_, &snapshot_, &ui_, &rifeInput_, &rifeOutput_}) {
         if (target->texture) gl.DeleteTextures(1, &target->texture);
         if (target->framebuffer) gl.DeleteFramebuffers(1, &target->framebuffer);
         *target = {};
@@ -564,6 +587,41 @@ GLuint VideoRenderer::UpscaledTexture(const PixelRect& rect, GLuint source, uint
     return texture;
 }
 
+GLuint VideoRenderer::InterpolationInput() {
+    if (!hasImage_) return 0;
+    if (output_ != OutputMode::Pq) return video_.texture;
+    EnsureTarget(rifeInput_, sourceWidth_, sourceHeight_, GL_RGBA8);
+    gl.ActiveTexture(GL_TEXTURE0);
+    gl.BindTexture(GL_TEXTURE_2D, video_.texture);
+    ResetPipelineState();
+    gl.BindFramebuffer(GL_FRAMEBUFFER, rifeInput_.framebuffer);
+    gl.Viewport(0, 0, rifeInput_.width, rifeInput_.height);
+    DrawQuad(programs_[kCopy], -1.0f, -1.0f, 1.0f, 1.0f, false);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    gl.BindTexture(GL_TEXTURE_2D, 0);
+    return rifeInput_.texture;
+}
+
+GLuint VideoRenderer::RestoreHdrMidpoint(GLuint generated) {
+    if (rifeInput_.width != sourceWidth_ || rifeInput_.height != sourceHeight_) return generated;
+    EnsureTarget(rifeOutput_, sourceWidth_, sourceHeight_, GL_RGB10_A2);
+    const GLuint sources[] = {generated, rifeInput_.texture, video_.texture};
+    for (int unit = 0; unit < 3; ++unit) {
+        gl.ActiveTexture(GL_TEXTURE0 + unit);
+        gl.BindTexture(GL_TEXTURE_2D, sources[unit]);
+    }
+    ResetPipelineState();
+    gl.BindFramebuffer(GL_FRAMEBUFFER, rifeOutput_.framebuffer);
+    gl.Viewport(0, 0, rifeOutput_.width, rifeOutput_.height);
+    DrawQuad(programs_[kRestore], -1.0f, -1.0f, 1.0f, 1.0f, false);
+    gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
+    for (int unit = 2; unit >= 0; --unit) {
+        gl.ActiveTexture(GL_TEXTURE0 + unit);
+        gl.BindTexture(GL_TEXTURE_2D, 0);
+    }
+    return rifeOutput_.texture;
+}
+
 void VideoRenderer::Draw(int targetWidth, int targetHeight, bool sharp, GLuint generated) {
     Clear(targetWidth, targetHeight, 0.0f, 0.0f, 0.0f);
     lastRect_ = FitRect(targetWidth, targetHeight);
@@ -601,19 +659,21 @@ void VideoRenderer::EndUiLayer() {
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void VideoRenderer::ComposeHdr(int targetWidth, int targetHeight, bool sharp) {
+void VideoRenderer::ComposeHdr(int targetWidth, int targetHeight, bool sharp, GLuint generated) {
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gl.Viewport(0, 0, targetWidth, targetHeight);
     lastRect_ = FitRect(targetWidth, targetHeight);
     const bool video = output_ == OutputMode::Pq && lastRect_.width > 0 && lastRect_.height > 0;
     upscaleState_ = UpscaleState::Off;
-    const GLuint upscaled = video ? UpscaledTexture(lastRect_, video_.texture, imageGeneration_) : 0;
+    const GLuint source = video && generated ? RestoreHdrMidpoint(generated) : video_.texture;
+    const uint64_t generation = generated ? (++generatedGeneration_ | (uint64_t{1} << 63)) : imageGeneration_;
+    const GLuint upscaled = video ? UpscaledTexture(lastRect_, source, generation) : 0;
     gl.BindFramebuffer(GL_FRAMEBUFFER, 0);
     gl.Viewport(0, 0, targetWidth, targetHeight);
 
     gl.ActiveTexture(GL_TEXTURE0);
     if (video) {
-        SetFilter(upscaled ? upscaled : video_.texture, upscaled ? true : sharp);
+        SetFilter(upscaled ? upscaled : source, upscaled ? true : sharp);
     } else {
         gl.BindTexture(GL_TEXTURE_2D, 0);
     }

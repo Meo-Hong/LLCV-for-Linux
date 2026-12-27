@@ -168,8 +168,10 @@ constexpr const char* kInterpolationGuide[] = {
     N_("RIFE 4.25 Fast inserts a generated frame between two captured frames. Motion looks smoother; the game does "
        "not run faster and input response does not improve."),
     N_("Each original frame is shown about half a frame later than without interpolation."),
-    N_("Needs 1920 × 1080 SDR input at 24-60 fps and Immediate presentation. Starting playback switches the capture "
-       "to 1920 × 1080 with the selected pixel format; saved video settings are kept."),
+    N_("Needs 1920 × 1080 input at 24-60 fps, SDR or HDR10 (P010), and Immediate presentation. Starting playback "
+       "switches the capture to 1920 × 1080 with the selected pixel format; saved video settings are kept."),
+    N_("HDR10 originals keep 10 bits. Generated frames are made from 8-bit PQ RGB, so gradients in moving scenes "
+       "can show banding."),
     N_("Runs on the display GPU through Vulkan (ncnn). If RIFE cannot start or misses a frame's deadline, the "
        "original frame is shown."),
     N_("HUD protection keeps fixed elements such as hearts, text and score counters from warping."),
@@ -623,8 +625,8 @@ void SettingsScreen::DrawInterpolation(AppSettings& s, const SettingsContext& co
     Row(T("Capture rate while interpolating"));
     std::vector<std::string> items{T("Same as Frame rate (24-60 fps)"), T("Auto (highest 24-60 fps)")};
     std::vector<int> values{-1, 0};
+    const bool hdr = s.pixelFormat == settings::PixelFormatChoice::P010;
     const bool canDetect = device && s.pixelFormat != settings::PixelFormatChoice::Mjpeg &&
-                           s.pixelFormat != settings::PixelFormatChoice::P010 &&
                            app::ResolveAutoContentMode(*device, s, 60).has_value();
     if (canDetect || s.rifeFrameRateMilli == settings::kAutoContentFrameRate) {
         items.push_back(canDetect ? T("Auto-detect FPS") : T("Auto-detect FPS (unavailable)"));
@@ -653,19 +655,29 @@ void SettingsScreen::DrawInterpolation(AppSettings& s, const SettingsContext& co
     ValueRow();
     if (s.audioOnly) {
         Note(T("Not used in audio-only mode."), palette.warning);
-    } else if (s.pixelFormat == settings::PixelFormatChoice::P010) {
-        Note(T("P010 (HDR) is not interpolated. Choose an SDR pixel format."), palette.warning);
     } else if (s.presentationMode != settings::PresentationMode::Immediate) {
         Note(T("Needs Immediate presentation. With VSync, original frames are shown."), palette.warning);
     } else if (s.rifeFrameRateMilli == settings::kAutoContentFrameRate) {
-        if (canDetect) {
+        if (canDetect && hdr) {
+            Note(T("HDR10 (P010) captures 1920 × 1080 at 60 Hz without the 120 Hz check: 30 fps games become 60, "
+                   "60 fps games become 120 when the GPU is fast enough. Uncertain games show the original "
+                   "frames."));
+        } else if (bool capture40 = false; hdr && device && app::ResolveInterpolationMode(*device, s, capture40)) {
+            Note(T("This device has no 1920 × 1080 P010 mode at 60 fps. The highest rate from 24 to 60 fps is "
+                   "interpolated without FPS detection."),
+                 palette.warning);
+        } else if (hdr && device) {
+            Note(T("This device has no 1920 × 1080 mode at 24-60 fps for the selected format. The saved capture "
+                   "settings are used and frames are not interpolated."),
+                 palette.warning);
+        } else if (canDetect) {
             Note(T("Opens 1920 × 1080 at 120 Hz to check the game's frame rate, then captures at 60 Hz for 30 or "
                    "60 fps games: 30 fps becomes 60, 60 fps becomes 120 when the GPU is fast enough. 120 fps and "
                    "uncertain games show the original frames. Rechecked after a signal gap, never while "
                    "recording."));
         } else {
-            Note(T("Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed SDR format. The saved "
-                   "capture settings are used."),
+            Note(T("Auto-detect FPS needs a 1920 × 1080 mode at 60 fps in an uncompressed format, not MJPEG. The "
+                   "saved capture settings are used."),
                  palette.warning);
         }
     } else if (device) {

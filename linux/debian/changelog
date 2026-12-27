@@ -1,3 +1,21 @@
+llcv (2.6.0) resolute; urgency=medium
+
+  * Follow the Windows LLCV 2.5.7 and 2.6.0 updates. NVIDIA VFG, VSR and the
+    NVAPI clock boost do not apply.
+  * RIFE interpolates HDR10 (P010) input. With PQ output the display picture is
+    converted to 8-bit PQ RGB for RIFE, and generated frames restore every
+    pixel that matches the current frame to its 10-bit value before HDR
+    composition. With SDR tone mapping the tone-mapped picture is used.
+  * Auto-detect FPS works with P010 at 60 Hz (no 120 Hz probe); without a
+    60 Hz P010 mode the highest 24-60 fps rate is interpolated normally.
+  * RIFE keeps both endpoints as packed RGBA8 and runs the full-resolution
+    synthesis in the Vulkan bridge, which lowers GPU memory use. GPU time is
+    measured with queue timestamps.
+  * When no video arrives for 5 s during playback, reopen the same capture
+    device once (never while recording); auto-detect FPS rechecks after it.
+
+ -- Meohong <busimh001@gmail.com>  Sun, 27 Dec 2026 12:00:00 +0900
+
 llcv (2.5.6) resolute; urgency=medium
 
   * Follow the Windows LLCV 2.5.3 to 2.5.6 updates. NVIDIA VFG and VSR items
